@@ -57,6 +57,8 @@ if (\PHP_SAPI !== 'cli') {
 
 require \dirname(__DIR__) . '/bootstrap.php';
 
+skipWithout('citomni/kernel', 'citomni/image');
+
 $dir = tempDir();
 
 /**

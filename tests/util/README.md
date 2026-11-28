@@ -1,6 +1,6 @@
 # Util suite
 
-Isolated checks for the pure helpers `StoragePath`, `OriginalName`, and `MimeMap`, the `UploadRejection` vocabulary, and the exception hierarchy. No Composer, no database, no environment variables, and no files written.
+Isolated checks for the pure helpers `StoragePath`, `OriginalName`, and `MimeMap`, the `UploadRejection` vocabulary, and the exception hierarchy. No Composer, no database, and no files written. citomni/image loads from `CITOMNI_TEST_VENDOR`; without it, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/util/run.php

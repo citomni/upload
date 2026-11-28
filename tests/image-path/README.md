@@ -1,6 +1,6 @@
 # Image path suite
 
-Isolated checks for the image path against a scripted `citomni/image` double: the outputs Upload hands to `save()`, the order of the image job and the original, MIME agreement, where every result field comes from, `upload.file_mode` on every placed file, the translation of `citomni/image` exceptions, and compensation after every failure point. No Composer, no database, no environment variables.
+Isolated checks for the image path against a scripted `citomni/image` double: the outputs Upload hands to `save()`, the order of the image job and the original, MIME agreement, where every result field comes from, `upload.file_mode` on every placed file, the translation of `citomni/image` exceptions, and compensation after every failure point. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/image-path/run.php

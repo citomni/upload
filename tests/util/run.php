@@ -51,6 +51,8 @@ if (\PHP_SAPI !== 'cli') {
 
 require \dirname(__DIR__) . '/bootstrap.php';
 
+skipWithout('citomni/image');
+
 
 // -- 1. StoragePath ---------------------------------------------------------------------
 

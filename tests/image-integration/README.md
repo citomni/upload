@@ -1,6 +1,6 @@
 # Image integration suite
 
-Isolated checks for the image path against the real `citomni/image` service: finfo against `inspect()` on crafted headers and on files `citomni/image` encoded, and the happy path with GD. Image correctness itself (orientation, geometry, codecs, metadata) is tested in `citomni/image`. No Composer, no database, no environment variables.
+Isolated checks for the image path against the real `citomni/image` service: finfo against `inspect()` on crafted headers and on files `citomni/image` encoded, and the happy path with GD. Image correctness itself (orientation, geometry, codecs, metadata) is tested in `citomni/image`. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/image-integration/run.php

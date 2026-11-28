@@ -1,6 +1,6 @@
 # Profile suite
 
-Isolated checks for the profile and configuration contract of `CitOmni\Upload\Service\Upload`: the shipped Registry baseline, every profile rule, the image block, `upload.file_mode` and `upload.dir_mode`, named versus inline profiles, memoization, and layered configuration. No Composer, no database, no environment variables.
+Isolated checks for the profile and configuration contract of `CitOmni\Upload\Service\Upload`: the shipped Registry baseline, every profile rule, the image block, `upload.file_mode` and `upload.dir_mode`, named versus inline profiles, memoization, and layered configuration. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/profile/run.php

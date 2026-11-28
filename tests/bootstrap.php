@@ -26,12 +26,13 @@ declare(strict_types=1);
  *   be autoloaded, because the real one requires a full App, and an App needs
  *   citomni/http or citomni/cli.
  * - One PSR-4 autoloader: Upload's src/ and tests/, plus citomni/kernel and
- *   citomni/image from sibling packages (the development layout
- *   citomni/{kernel,image,upload}; vendor/citomni/* has the same shape).
+ *   citomni/image from the directory in CITOMNI_TEST_VENDOR, which holds
+ *   packages as <vendor>/<name> like an app's vendor/.
  * - CITOMNI_APP_PATH, pointing at a directory that never exists, so the
  *   baseline storages of Registry::CFG_COMMON are unprovisioned.
  * - The case runner: test() runs one named case and reports PASS, FAIL, or
- *   SKIP; done() prints the totals and ends the suite with its exit code.
+ *   SKIP; done() prints the totals and ends the suite with its exit code;
+ *   skipWithout() ends a suite as skipped when a package it loads is missing.
  * - Assertions and helpers: check(), expectThrows(), requires(), tempDir(),
  *   filesUnder(), testCfg(), testApp(), and platform probes.
  *
@@ -105,26 +106,19 @@ namespace {
 		}
 	}
 
-	// citomni/kernel and citomni/image are loaded from sibling packages.
-	$uploadTestSiblings = [
-		'CitOmni\\Kernel\\' => \dirname(__DIR__, 2) . '/kernel/src',
-		'CitOmni\\Image\\' => \dirname(__DIR__, 2) . '/image/src',
+	// Other packages load only from CITOMNI_TEST_VENDOR, which holds them as <vendor>/<name>.
+	// A suite that uses them starts with skipWithout().
+	$uploadTestVendor = (string)\getenv('CITOMNI_TEST_VENDOR');
+	$uploadTestPackages = $uploadTestVendor === '' ? [] : [
+		'CitOmni\\Kernel\\' => $uploadTestVendor . '/citomni/kernel/src',
+		'CitOmni\\Image\\' => $uploadTestVendor . '/citomni/image/src',
 	];
 
-	foreach ($uploadTestSiblings as $uploadTestDirectory) {
-		if (!\is_dir($uploadTestDirectory)) {
-			fail(
-				"Sibling packages not found. The suites load citomni/kernel and citomni/image from the layout citomni/{kernel,image,upload}.\n"
-				. "Looked for:\n  " . \implode("\n  ", $uploadTestSiblings)
-			);
-		}
-	}
-
-	\spl_autoload_register(static function (string $class) use ($uploadTestSiblings): void {
+	\spl_autoload_register(static function (string $class) use ($uploadTestPackages): void {
 		$map = [
 			'CitOmni\\Upload\\Tests\\' => __DIR__,
 			'CitOmni\\Upload\\' => \dirname(__DIR__) . '/src',
-		] + $uploadTestSiblings;
+		] + $uploadTestPackages;
 
 		foreach ($map as $prefix => $directory) {
 			if (\str_starts_with($class, $prefix)) {
@@ -139,7 +133,7 @@ namespace {
 		}
 	});
 
-	unset($uploadTestExtension, $uploadTestSiblings, $uploadTestDirectory);
+	unset($uploadTestExtension, $uploadTestVendor, $uploadTestPackages);
 
 	// The run directory of this suite; the suite is the directory of the script PHP started.
 	\define('UPLOAD_TEST_RUN_DIR', \sys_get_temp_dir() . '/citomni_upload_' . \basename(\dirname(\get_included_files()[0])) . '_test_' . \bin2hex(\random_bytes(6)));
@@ -206,6 +200,50 @@ namespace {
 
 		\fwrite(\STDOUT, "{$passed} passed, {$failed} failed" . ($skipped > 0 ? ", {$skipped} skipped" : '') . "\n");
 		exit($failed === 0 ? 0 : 1);
+	}
+
+
+	/**
+	 * End the suite as skipped unless every package it loads is in CITOMNI_TEST_VENDOR.
+	 *
+	 * A package that is missing where the suite runs is no fault, so the suite reports
+	 * one skip instead of failing every case. A suite calls this right after it requires
+	 * this file, before its first case.
+	 *
+	 * Behavior:
+	 * - Returns when CITOMNI_TEST_VENDOR holds every package as <vendor>/<name>.
+	 * - Otherwise reports SKIP <suite>: <reason> on stdout, naming the missing packages
+	 *   and saying why, prints the totals and exits 0.
+	 *
+	 * @param string ...$names Composer names, such as citomni/kernel.
+	 * @return void
+	 */
+	function skipWithout(string ...$names): void {
+		global $skipped;
+
+		// getenv() returns false when the variable is unset; the cast makes that ''.
+		$vendor = (string)\getenv('CITOMNI_TEST_VENDOR');
+
+		$missing = [];
+		foreach ($names as $name) {
+			if ($vendor === '' || !\is_file($vendor . '/' . $name . '/composer.json')) {
+				$missing[] = $name;
+			}
+		}
+
+		if ($missing === []) {
+			return;
+		}
+
+		$reason = $vendor === ''
+			? "set CITOMNI_TEST_VENDOR to a directory that holds the packages as <vendor>/<name>, such as an app's vendor/."
+			: 'not found in ' . $vendor . '.';
+
+		// The main script is the suite, so the name matches the runner's "== <suite>/<script>" heading.
+		$script = \get_included_files()[0];
+		++$skipped;
+		\fwrite(\STDOUT, 'SKIP ' . \basename(\dirname($script)) . '/' . \basename($script) . ': Needs ' . \implode(', ', $missing) . '; ' . $reason . "\n");
+		done();
 	}
 
 

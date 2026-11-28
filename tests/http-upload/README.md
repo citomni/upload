@@ -1,6 +1,6 @@
 # HTTP upload suite
 
-End-to-end checks for `checkUpload()`, `storeUpload()`, and `storeUploads()` with real HTTP uploads through PHP's built-in web server. No Composer, no database, no environment variables.
+End-to-end checks for `checkUpload()`, `storeUpload()`, and `storeUploads()` with real HTTP uploads through PHP's built-in web server. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/http-upload/run.php

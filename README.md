@@ -1089,16 +1089,16 @@ Not provided:
 
 The tests cover Upload's own logic and its boundary with `citomni/image`. Image correctness (orientation, geometry, alpha, compression, metadata, codecs, backends, color, multi-frame, output verification) is tested in `citomni/image` only.
 
-The tests are standalone suites in plain PHP, one per area, each run in its own process. There is no PHPUnit and no Composer installation: `tests/bootstrap.php` loads Upload's `src/` and `tests/` and the sibling packages `../kernel/src` and `../image/src`, so the suites run in this development layout and fail with the searched paths when a sibling is missing:
+The tests are standalone suites in plain PHP, one per area, each run in its own process. There is no PHPUnit and no Composer installation: only apps have a `vendor/`, so `composer install` never runs in the package. `tests/bootstrap.php` loads Upload's `src/` and `tests/`, and citomni/kernel and citomni/image from the directory in `CITOMNI_TEST_VENDOR`, which holds packages as `<vendor>/<name>` like an app's `vendor/`. To run the suites in the package's checkout, set it to an app's `vendor/` or to the directory that holds a checkout of each package under `citomni/`:
 
 ```text
-citomni/
-├── kernel/
-├── image/
-└── upload/
+<CITOMNI_TEST_VENDOR>/
+└── citomni/
+    ├── kernel/
+    └── image/
 ```
 
-An installation under `vendor/citomni/` has the same shape, but `tests/` is excluded from the Composer dist archive, so the suites need a source checkout.
+A suite whose packages are not there prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`. In an app that installs the package, `php tests/run.php citomni/upload` in the app root runs the suites with the app's packages, as [citomni/demo-app](https://github.com/citomni/demo-app/blob/main/tests/README.md) describes. `tests/` is excluded from the Composer dist archive, so the suites need a source checkout.
 
 Run every suite with:
 
@@ -1145,8 +1145,8 @@ php tests/mutation/mutate.php --list     # Validate the definitions and list the
 
 - Every definition is validated before anything runs, also with a filter: each search string must occur exactly once, and the mutated file must parse.
 - Each mutant names the suites expected to kill it. A mutant is killed when one of them exits non-zero, that is, when a case fails.
-- The runner works in a temporary copy of the package with the sibling `kernel` and `image` sources and never modifies the working tree. Each affected suite first runs without a mutation; a failing baseline stops the run and keeps the copy for inspection.
-- Exit code `0` means that every mutant that ran was killed, `1` that at least one survived, and `2` invalid definitions, a missing sibling package, or a failing baseline.
+- The runner works in a temporary copy of the package and never modifies the working tree. The suites load citomni/kernel and citomni/image from `CITOMNI_TEST_VENDOR`, and the run stops before the copy when it lacks them, because every suite would be skipped. Each affected suite first runs without a mutation; a failing baseline stops the run and keeps the copy for inspection.
+- Exit code `0` means that every mutant that ran was killed, `1` that at least one survived, and `2` invalid definitions, a package missing from `CITOMNI_TEST_VENDOR`, or a failing baseline.
 - Run it where the suites normally run, with `ext-gd`, as a non-root POSIX user: five mutants are killed only by a refused unlink and are skipped as root. There is no timeout.
 
 ---

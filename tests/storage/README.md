@@ -1,6 +1,6 @@
 # Storage suite
 
-Isolated checks for the storage contract of `storeLocal()` on the plain path: generic validation before any write, source checks, placement, storage roots, the profile directory versus `$subdir`, file and directory modes, hashing, the result, routing, `$move`, and compensation. No Composer, no database, no environment variables.
+Isolated checks for the storage contract of `storeLocal()` on the plain path: generic validation before any write, source checks, placement, storage roots, the profile directory versus `$subdir`, file and directory modes, hashing, the result, routing, `$move`, and compensation. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/storage/run.php

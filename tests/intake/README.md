@@ -1,6 +1,6 @@
 # Intake suite
 
-Isolated checks for the intake contract without HTTP: `UploadedFiles`, `storeUpload()`, `checkUpload()`, and `storeUploads()` up to and including the provenance check, `rejectionMessage()`, and the shipped language files. No Composer, no database, no environment variables.
+Isolated checks for the intake contract without HTTP: `UploadedFiles`, `storeUpload()`, `checkUpload()`, and `storeUploads()` up to and including the provenance check, `rejectionMessage()`, and the shipped language files. No Composer and no database. citomni/kernel loads from `CITOMNI_TEST_VENDOR`; without it, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/intake/run.php

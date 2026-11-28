@@ -31,10 +31,12 @@ declare(strict_types=1);
  *   given. Edits apply in order, each search string must occur exactly once in
  *   the file at that point, and the mutated file must still parse. A
  *   definition that no longer matches the code fails the run.
- * - Copies the package (without .git and vendor) and the src/ trees of the
- *   sibling packages citomni/kernel and citomni/image into a temporary
- *   directory, in the layout tests/bootstrap.php expects. The working tree is
- *   never modified, so an interrupted run leaves nothing to restore.
+ * - Copies the package (without .git and vendor) into a temporary directory.
+ *   The working tree is never modified, so an interrupted run leaves nothing
+ *   to restore. The suites load citomni/kernel and citomni/image from
+ *   CITOMNI_TEST_VENDOR, as they do in the working tree.
+ * - Stops before the copy unless CITOMNI_TEST_VENDOR holds both packages:
+ *   without them every suite is skipped, exits 0 and kills no mutant.
  * - Runs every suite the selected mutants use once without a mutation first.
  *   A failing baseline stops the run, because every mutant would look killed.
  * - Runs the suites with the runner's PHP binary and php.ini. Run it where
@@ -47,8 +49,8 @@ declare(strict_types=1);
  * Exit codes:
  * - 0: every mutant that ran was killed.
  * - 1: at least one mutant survived.
- * - 2: invalid definitions, a missing sibling package, or a failing baseline;
- *   no mutant ran.
+ * - 2: invalid definitions, a package missing from CITOMNI_TEST_VENDOR, or a
+ *   failing baseline; no mutant ran.
  *
  * Notes:
  * - There is no timeout. A suite that hangs stops the run; interrupt it, the
@@ -334,26 +336,27 @@ function mutationRemove(string $directory): void {
 
 
 /**
- * Copy the package and its sibling packages into a temporary directory.
+ * Copy the package into a temporary directory.
+ *
+ * Behavior:
+ * - Stops the run with exit code 2 unless CITOMNI_TEST_VENDOR holds
+ *   citomni/kernel and citomni/image as <vendor>/<name>. Without them every
+ *   suite is skipped and exits 0, so every mutant would survive.
  *
  * @param string $package Package root.
  * @return string Temporary directory; the package copy is its "upload" subdirectory.
  */
 function mutationSandbox(string $package): string {
-	$parent = \dirname($package);
+	$vendor = (string)\getenv('CITOMNI_TEST_VENDOR');
 
-	foreach (['kernel', 'image'] as $sibling) {
-		if (!\is_dir("{$parent}/{$sibling}/src")) {
-			mutationFail("tests/bootstrap.php loads citomni/{$sibling} from {$parent}/{$sibling}/src, which does not exist. Run the mutants in the layout citomni/{kernel,image,upload} or vendor/citomni/{kernel,image,upload}.");
+	foreach (['citomni/kernel', 'citomni/image'] as $name) {
+		if ($vendor === '' || !\is_file("{$vendor}/{$name}/composer.json")) {
+			mutationFail("The suites load {$name} from CITOMNI_TEST_VENDOR, " . ($vendor === '' ? 'which is not set' : "and it is not in {$vendor}") . '. Without it every suite is skipped and no mutant can be killed.');
 		}
 	}
 
 	$sandbox = \sys_get_temp_dir() . '/citomni-upload-mutation-' . \bin2hex(\random_bytes(6));
 	mutationCopy($package, "{$sandbox}/upload", ['.git', 'vendor']);
-
-	foreach (['kernel', 'image'] as $sibling) {
-		mutationCopy("{$parent}/{$sibling}/src", "{$sandbox}/{$sibling}/src");
-	}
 
 	return $sandbox;
 }

@@ -59,6 +59,8 @@ if (\PHP_SAPI !== 'cli') {
 
 require \dirname(__DIR__) . '/bootstrap.php';
 
+skipWithout('citomni/kernel');
+
 // $_FILES shapes as PHP builds them.
 $single = ['name' => 'a.txt', 'full_path' => 'a.txt', 'type' => 'text/plain', 'tmp_name' => '/tmp/phpA', 'error' => \UPLOAD_ERR_OK, 'size' => 6];
 $entryA = ['name' => 'a.txt', 'type' => 'text/plain', 'tmp_name' => '/tmp/phpA', 'error' => \UPLOAD_ERR_OK, 'size' => 6];

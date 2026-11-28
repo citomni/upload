@@ -1,6 +1,6 @@
 # Read path suite
 
-Isolated checks for the path methods `variantPath()`, `absolutePath()`, and `webPath()`: derivation, validation, storage and profile errors, the `web_path` rules, and the guarantee that the path methods make no filesystem call, create no finfo, and touch no service. No Composer, no database, no environment variables.
+Isolated checks for the path methods `variantPath()`, `absolutePath()`, and `webPath()`: derivation, validation, storage and profile errors, the `web_path` rules, and the guarantee that the path methods make no filesystem call, create no finfo, and touch no service. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/read-path/run.php
