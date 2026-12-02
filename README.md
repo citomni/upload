@@ -236,6 +236,7 @@ A profile is a named upload policy under `upload.profiles.<name>`. Every method 
 - `accept` entries are lowercased and de-aliased like detected types (see [MIME types and extensions](#mime-types-and-extensions)) and must then be a bare `type/subtype` of RFC 6838 characters. Patterns such as `image/*`, parameters, and surrounding whitespace are rejected because they would never match a detected type. `'*'` cannot be combined with other entries.
 - `max_bytes` is Upload's policy. It is not compared with PHP's `upload_max_filesize` or `post_max_size`, which act before Upload sees a file.
 - Configuration layers merge associative arrays deeply but replace lists. An application that overrides a package profile's `accept` replaces the list instead of extending it.
+- `acceptedTypes($profile)` returns the canonical types of `accept` as a list, in order and without duplicates, and `[]` for `['*']`. An adapter joins them with commas for the `accept` attribute of a file input, so the file picker offers what the profile admits: `\implode(',', $this->app->upload->acceptedTypes('avatar'))`. It resolves the profile like every other method, so an invalid profile throws `UploadConfigException`.
 
 ### The image block
 
@@ -336,6 +337,8 @@ final class Upload extends BaseService {
 
 	public function rejectionMessage(UploadRejectedException|UploadRejection $rejection): string {}
 
+	public function rejectionMessageWithName(UploadRejectedException $rejection): string {}
+
 	public function delete(string $storage, string ...$paths): void {}
 
 	public function deleteWithVariants(string $path, string|array $profile): void {}
@@ -351,6 +354,8 @@ final class Upload extends BaseService {
 	public function absolutePath(string $storage, string $path): string {}
 
 	public function webPath(string $storage, string $path): string {}
+
+	public function acceptedTypes(string|array $profile): array {}
 }
 ```
 
@@ -472,7 +477,11 @@ Returns end-user text for a rejection. It takes the exception or its reason. The
 - The texts have no placeholders. An adapter that wants to show a limit composes it from the exception's `context`, for example `max_bytes`.
 - The package ships `language/en/upload.php` and `language/da/upload.php` with one key per `UploadRejection` value; the English file equals the fallback texts. Txt reads them from the application's `vendor/citomni/upload/language/{locale.language}/upload.php`, so `locale.language` must be a bare language code such as `'da'`. A value such as `'da_DK'` has no fallback to `'da'`: the result is the English text, and Txt logs the missing file.
 - Applications cannot override the package's texts through Txt. An application that wants its own texts maps `$e->reason` in its adapter.
-- Txt configuration errors, such as a missing `locale.language`, propagate unchanged. No other Upload method resolves `txt`.
+- Txt configuration errors, such as a missing `locale.language`, propagate unchanged. No other Upload method resolves `txt`, except `rejectionMessageWithName()` through `rejectionMessage()`.
+
+### `rejectionMessageWithName()`
+
+Returns the `original_name` of the rejection's `context`, `: ` and the text of `rejectionMessage()`, such as `photo.jpg: The file is too large.` Without a non-empty `original_name` in the context, it returns the text alone. After Post/Redirect/Get the file input is empty again, so the name tells the user which file was refused. It takes the exception only, because the reason form carries no name.
 
 ---
 
@@ -839,7 +848,7 @@ if ($batch['rejected'] !== []) {
 
 	$messages = [];
 	foreach ($batch['rejected'] as $e) {
-		$messages[] = $e->context['original_name'] . ': ' . $this->app->upload->rejectionMessage($e);
+		$messages[] = $this->app->upload->rejectionMessageWithName($e);
 	}
 	// Render the form with $messages (app-specific).
 	return;

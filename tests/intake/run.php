@@ -34,7 +34,8 @@ use CitOmni\Upload\Util\UploadedFiles;
  * without the storage preconditions it never needs; storeUploads() in the same
  * scope (the same checks first, also for an empty list, collected rejections,
  * faults that propagate, and #[\NoDiscard]); rejectionMessage() in both forms,
- * with and without the txt service; and the shipped language files.
+ * with and without the txt service, and rejectionMessageWithName(); and the
+ * shipped language files.
  *
  * is_uploaded_file() is false outside an HTTP upload, so everything past the
  * provenance check is covered by tests/http-upload/.
@@ -433,7 +434,7 @@ test('storeUploads() is #[\NoDiscard] and resolves neither image nor txt', stati
 });
 
 
-// -- 7. rejectionMessage() --------------------------------------------------------------
+// -- 7. rejectionMessage() and rejectionMessageWithName() -------------------------------
 
 test('rejectionMessage() gives the English fallback in both forms without the txt service', static function () use ($setup): void {
 	[$upload, , $app] = $setup([], ['txt' => null]);
@@ -459,6 +460,25 @@ test('rejectionMessage() translates both forms through txt with the citomni/uplo
 	$expectedCall = ['key' => 'too_large', 'file' => 'upload', 'layer' => 'citomni/upload', 'default' => 'The file is too large.', 'vars' => []];
 	check($txt->calls === [$expectedCall, $expectedCall], 'txt gets the reason value, the upload file, the citomni/upload layer, the fallback as default, and no vars');
 	check($upload->rejectionMessage(UploadRejection::Empty) === 'The file is empty.', 'a key that txt cannot resolve gives the fallback');
+});
+
+test('rejectionMessageWithName() puts the client file name in front of the text, and gives the text alone without a name', static function () use ($setup): void {
+	[$upload] = $setup([], ['txt' => null]);
+
+	$named = new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => 'photo.jpg', 'size' => 11, 'max_bytes' => 10]);
+	check($upload->rejectionMessageWithName($named) === 'photo.jpg: The file is too large.', 'the name and the text are joined by ": "');
+
+	foreach ([[], ['original_name' => ''], ['original_name' => 7]] as $context) {
+		check($upload->rejectionMessageWithName(new UploadRejectedException(UploadRejection::TooLarge, $context)) === 'The file is too large.', 'without a non-empty string name, the text stands alone: ' . \json_encode($context));
+	}
+});
+
+test('rejectionMessageWithName() puts the name in front of the text that txt translates', static function () use ($setup): void {
+	$txt = new RecordingTxt();
+	$txt->texts = ['too_large' => 'Filen er for stor.'];
+	[$upload] = $setup([], ['txt' => $txt]);
+
+	check($upload->rejectionMessageWithName(new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => 'foto.jpg'])) === 'foto.jpg: Filen er for stor.', 'the translated text follows the name');
 });
 
 

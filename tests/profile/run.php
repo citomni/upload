@@ -29,12 +29,12 @@ use CitOmni\Upload\Tests\Support\Fixtures;
  * Registry baseline, every profile rule (UploadConfigException naming the
  * profile), the image-block structure Upload owns, upload.file_mode and
  * upload.dir_mode, named versus inline lookup, memoization, canonicalization
- * of accept, and the merge semantics of layered configuration (lists are
- * replaced).
+ * of accept, the merge semantics of layered configuration (lists are
+ * replaced), and the accept list that acceptedTypes() returns.
  *
- * Profiles are exercised through storeLocal(). A text source keeps every
- * valid profile on the plain path, so the image service, which throws when
- * resolved, is never involved.
+ * Profiles are exercised through storeLocal(), and through acceptedTypes() for
+ * the accept list. A text source keeps every valid profile on the plain path,
+ * so the image service, which throws when resolved, is never involved.
  *
  * Usage:
  *   php tests/profile/run.php
@@ -433,6 +433,22 @@ test('image options must be an array', static function () use ($text, $base, $se
 	}
 
 	check($service()->storeLocal($text, $base + ['image' => ['main' => null, 'options' => []]])['mime'] === 'text/plain', 'empty image options are valid');
+});
+
+
+// -- 9. acceptedTypes() -----------------------------------------------------------------
+
+test('acceptedTypes() lists the canonical types of accept in order without duplicates, and [] for every type', static function () use ($base, $service, $package, $appLayer): void {
+	$upload = $service($package, $appLayer);
+	check($upload->acceptedTypes(['accept' => ['IMAGE/X-MS-BMP', 'application/pdf', 'image/bmp']] + $base) === ['image/bmp', 'application/pdf'], 'the types are canonical, in list order, without duplicates');
+	check($upload->acceptedTypes(['accept' => ['*']] + $base) === [], 'a profile that accepts every type gives []');
+	check($upload->acceptedTypes('pkg_doc') === ['application/pdf'], 'a named profile gives its merged accept list');
+});
+
+test('acceptedTypes() rejects an undefined or invalid profile like the store methods', static function () use ($base, $service): void {
+	$e = expectThrows(UploadConfigException::class, static fn() => $service()->acceptedTypes('no_such_profile'), 'an undefined profile');
+	check(\str_contains($e->getMessage(), 'no_such_profile'), 'the message names the profile');
+	expectThrows(UploadConfigException::class, static fn() => $service()->acceptedTypes(['accept' => ['image/*']] + $base), 'a pattern in accept');
 });
 
 done();

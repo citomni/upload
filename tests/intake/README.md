@@ -1,12 +1,12 @@
 # Intake suite
 
-Isolated checks for the intake contract without HTTP: `UploadedFiles`, `storeUpload()`, `checkUpload()`, and `storeUploads()` up to and including the provenance check, `rejectionMessage()`, and the shipped language files. No Composer and no database. citomni/kernel loads from `CITOMNI_TEST_VENDOR`; without it, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
+Isolated checks for the intake contract without HTTP: `UploadedFiles`, `storeUpload()`, `checkUpload()`, and `storeUploads()` up to and including the provenance check, `rejectionMessage()` and `rejectionMessageWithName()`, and the shipped language files. No Composer and no database. citomni/kernel loads from `CITOMNI_TEST_VENDOR`; without it, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/intake/run.php
 ```
 
-Expected: `31 passed, 0 failed`
+Expected: `33 passed, 0 failed`
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a case fails.
 
@@ -46,4 +46,5 @@ Expected: `31 passed, 0 failed`
 Messages and language files:
 
 - `rejectionMessage()` gives the English fallback in both forms without the txt service, and translates both forms through txt with the layer `citomni/upload`, the file `upload`, and the fallback as default.
+- `rejectionMessageWithName()` puts `original_name` and `: ` in front of the text, also of a translated text, and gives the text alone when the name is missing, empty or not a string.
 - `language/en/upload.php` and `language/da/upload.php` have one key per `UploadRejection` value in enum order; the English texts equal the fallbacks, the Danish texts are the shipped ones, and no text is empty or has placeholders.

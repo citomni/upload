@@ -77,6 +77,7 @@ use CitOmni\Upload\Util\StoragePath;
  *   failure.
  * - rejectionMessage() turns a rejection into end-user text through the txt
  *   service when it is registered, with an English fallback.
+ *   rejectionMessageWithName() puts the client's file name in front of it.
  * - Deletion: delete() and deleteWithVariants() delete strictly and stop at the
  *   first file they cannot delete; cleanup(), cleanupWithVariants(), and
  *   cleanupStored() remove best effort, log failures, and report whether
@@ -86,6 +87,8 @@ use CitOmni\Upload\Util\StoragePath;
  * - Path methods: variantPath(), absolutePath(), and webPath() derive paths
  *   from configuration alone, without filesystem access, finfo, or
  *   citomni/image.
+ * - acceptedTypes() lists the MIME types a profile accepts, for the accept
+ *   attribute of a file input.
  *
  * Notes:
  * - No SQL, no Db access, no transport concerns. The caller persists the
@@ -97,7 +100,7 @@ use CitOmni\Upload\Util\StoragePath;
  *   propagate unchanged.
  * - The log service is optional (hasService('log')) and is used only to report
  *   cleanup failures. The txt service is optional and is used only by
- *   rejectionMessage().
+ *   rejectionMessage(), also when rejectionMessageWithName() calls it.
  * - init() is omitted: finfo, profiles, storage roots, and modes are resolved
  *   lazily and memoized for the lifetime of the service.
  *
@@ -327,7 +330,7 @@ final class Upload extends BaseService {
 	 * Typical usage:
 	 *   $batch = $this->app->upload->storeUploads(UploadedFiles::many($_FILES['photos'] ?? null), 'gallery', $uploadToken);
 	 *   foreach ($batch['rejected'] as $e) {
-	 *       $messages[] = $e->context['original_name'] . ': ' . $this->app->upload->rejectionMessage($e);
+	 *       $messages[] = $this->app->upload->rejectionMessageWithName($e);
 	 *   }
 	 *
 	 * @param list<array<string, mixed>> $files Entries from UploadedFiles::many(), in client order.
@@ -484,6 +487,32 @@ final class Upload extends BaseService {
 		}
 
 		return $this->app->txt->get($reason->value, 'upload', 'citomni/upload', $reason->fallbackMessage());
+	}
+
+
+	/**
+	 * Return the end-user message for a rejection, after the client's name of the file.
+	 *
+	 * After Post/Redirect/Get the file input is empty again, so the name tells the user which
+	 * file was refused.
+	 *
+	 * Behavior:
+	 * - Returns the original_name of the rejection's context, ": " and the text of
+	 *   rejectionMessage().
+	 * - Returns the text alone when the context holds no non-empty string original_name.
+	 *
+	 * Typical usage:
+	 *   $errors['cover'][] = $this->app->upload->rejectionMessageWithName($e);
+	 *
+	 * @param UploadRejectedException $rejection Rejection from a store or check method.
+	 * @return string Name and text, or the text alone.
+	 * @see \CitOmni\Upload\Service\Upload::rejectionMessage() How the text is chosen.
+	 */
+	public function rejectionMessageWithName(UploadRejectedException $rejection): string {
+		$message = $this->rejectionMessage($rejection);
+		$name = $rejection->context['original_name'] ?? null;
+
+		return \is_string($name) && $name !== '' ? $name . ': ' . $message : $message;
 	}
 
 
@@ -775,6 +804,33 @@ final class Upload extends BaseService {
 		$base = $this->webBase($storage);
 
 		return $base === '' ? $path : $base . '/' . $path;
+	}
+
+
+	/**
+	 * Return the MIME types that a profile accepts.
+	 *
+	 * Gives an adapter the types for the accept attribute of a file input, so the file picker
+	 * offers what the profile admits.
+	 *
+	 * Behavior:
+	 * - Returns the canonical types of the profile's accept list, in its order and without
+	 *   duplicates.
+	 * - Returns [] for a profile that accepts every type.
+	 * - Resolves the profile as every other method does, so an invalid profile fails here too.
+	 *
+	 * Typical usage:
+	 *   $accept = \implode(',', $this->app->upload->acceptedTypes('avatar'));
+	 *
+	 * @param string|array<string, mixed> $profile Profile name in upload.profiles, or an inline profile array.
+	 * @return list<string> Canonical MIME types; [] when every type is accepted.
+	 * @throws UploadConfigException When the profile is unknown or invalid, or an image profile lacks the image service.
+	 * @see \CitOmni\Upload\Util\MimeMap::canonical() The canonical form of a type.
+	 */
+	public function acceptedTypes(string|array $profile): array {
+		$accept = $this->resolveProfile($profile)['accept'];
+
+		return $accept === null ? [] : \array_keys($accept);
 	}
 
 

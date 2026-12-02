@@ -1,12 +1,12 @@
 # Profile suite
 
-Isolated checks for the profile and configuration contract of `CitOmni\Upload\Service\Upload`: the shipped Registry baseline, every profile rule, the image block, `upload.file_mode` and `upload.dir_mode`, named versus inline profiles, memoization, and layered configuration. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
+Isolated checks for the profile and configuration contract of `CitOmni\Upload\Service\Upload`: the shipped Registry baseline, every profile rule, the image block, `upload.file_mode` and `upload.dir_mode`, named versus inline profiles, memoization, layered configuration, and `acceptedTypes()`. No Composer and no database. citomni/kernel and citomni/image load from `CITOMNI_TEST_VENDOR`; without them, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/profile/run.php
 ```
 
-Expected: `23 passed, 0 failed`
+Expected: `25 passed, 0 failed`
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a case fails.
 
@@ -47,3 +47,8 @@ Image block:
 
 - An image block without the image service is a configuration error naming the profile and the missing provider, for every file; a profile without image block needs no image service.
 - `image.options` must be an array.
+
+`acceptedTypes()`:
+
+- It lists the canonical types of `accept` in list order without duplicates, `[]` for `['*']`, and the merged list of a named package profile.
+- An undefined profile throws `UploadConfigException` naming it, and so does an invalid `accept` entry.
