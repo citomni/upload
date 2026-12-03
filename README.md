@@ -115,7 +115,7 @@ return [
 			'avatar' => [
 				'storage'   => 'public',
 				'accept'    => ['image/jpeg', 'image/png', 'image/webp'],
-				'max_bytes' => 15_000_000,
+				'max_bytes' => 15 * 1024 * 1024,
 				'image'     => [
 					// citomni/image output specs; quality and similar settings fall back to the image.* defaults.
 					'main' => [
@@ -293,14 +293,14 @@ return [
 				'storage'   => 'private',
 				'directory' => 'attachments',
 				'accept'    => ['application/pdf', 'image/jpeg', 'image/png'],
-				'max_bytes' => 20_000_000,
+				'max_bytes' => 20 * 1024 * 1024,
 				'shard'     => 1,
 			],
 			'archived_document' => [
 				'storage'   => 'private',
 				'directory' => 'archive',
 				'accept'    => ['application/pdf', 'application/xml', 'text/xml', 'image/jpeg', 'image/png'],
-				'max_bytes' => 25_000_000,
+				'max_bytes' => 25 * 1024 * 1024,
 				'shard'     => 2,
 				'hash'      => 'sha256',
 				'image'     => [
@@ -322,7 +322,7 @@ return [
 
 ```php
 // CitOmni\Upload\Service\Upload, service id "upload"
-final class Upload extends BaseService {
+class Upload extends BaseService {
 
 	#[\NoDiscard]
 	public function storeUpload(array $file, string|array $profile, string $subdir = ''): array {}
@@ -788,7 +788,7 @@ The patterns are illustrative, like the Quick start. The patterns that store thr
 The [Quick start](#quick-start) controller hands the stored avatar to an Operation that swaps the path and discards the previous files:
 
 ```php
-final class ReplaceAvatar extends BaseOperation {
+class ReplaceAvatar extends BaseOperation {
 
 	/**
 	 * Point a user's profile at a newly stored avatar and discard the previous one.
@@ -826,7 +826,7 @@ final class ReplaceAvatar extends BaseOperation {
 ```
 
 ```php
-final class UserProfileRepository extends BaseRepository {
+class UserProfileRepository extends BaseRepository {
 
 	public function swapAvatarPath(int $userId, string $newPath): ?string {
 		return $this->app->db->transaction(function () use ($userId, $newPath): ?string {
@@ -876,7 +876,7 @@ $result = (new AddAttachments($this->app))->execute($ownerId, $batch['stored']);
 For partial acceptance, the adapter skips the early return: it passes `$batch['stored']` on and shows the messages for `$batch['rejected']` with the outcome.
 
 ```php
-final class AddAttachments extends BaseOperation {
+class AddAttachments extends BaseOperation {
 
 	private const int MAX_FILES = 20;
 

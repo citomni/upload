@@ -38,4 +38,4 @@ namespace CitOmni\Upload\Exception;
  * - Never caused by untrusted input. Adapters should let it bubble.
  * - An existing target is never Upload's file and is never touched.
  */
-final class UploadStorageException extends UploadException {}
+class UploadStorageException extends UploadException {}

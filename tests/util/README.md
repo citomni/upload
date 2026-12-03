@@ -40,4 +40,4 @@ Rejections and exceptions:
 
 - `UploadRejection` has exactly the specified cases, i18n keys, and English fallback messages.
 - `UploadRejectedException` exposes `reason` and `context`, with the log message `Upload rejected: {reason}`, code 0, and the previous exception.
-- `UploadException` is abstract and extends `\RuntimeException`; the three Upload exceptions are final subclasses of it.
+- `UploadException` is abstract and extends `\RuntimeException`; the three Upload exceptions are subclasses of it and not final, so an app can extend them.

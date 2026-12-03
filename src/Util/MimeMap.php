@@ -47,7 +47,7 @@ use CitOmni\Image\Enum\ImageFormat;
  *   $ext = MimeMap::extension($mime);            // 'bmp'
  *   $isImage = MimeMap::imageFormat($mime) !== null;
  */
-final class MimeMap {
+class MimeMap {
 
 	// Alias => canonical MIME type.
 	private const array ALIASES = [

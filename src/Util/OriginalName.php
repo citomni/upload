@@ -41,7 +41,7 @@ namespace CitOmni\Upload\Util;
  * Typical usage:
  *   $name = OriginalName::sanitize('C:\fakepath\Faktura 2026.pdf'); // 'Faktura 2026.pdf'
  */
-final class OriginalName {
+class OriginalName {
 
 	private const int MAX_LENGTH = 255;
 

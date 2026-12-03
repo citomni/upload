@@ -37,4 +37,4 @@ namespace CitOmni\Upload\Exception;
  *   profile") or the cfg key, so the faulty definition can be found.
  * - Never caused by untrusted input. Adapters should let it bubble.
  */
-final class UploadConfigException extends UploadException {}
+class UploadConfigException extends UploadException {}

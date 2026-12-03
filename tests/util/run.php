@@ -361,12 +361,12 @@ test('UploadRejectedException exposes reason and context, with a log message, co
 	check((new UploadRejectedException(UploadRejection::Empty))->context === [], 'UploadRejectedException context defaults to []');
 });
 
-test('UploadException is abstract, and the three Upload exceptions are final subclasses', static function (): void {
+test('UploadException is abstract, and the three Upload exceptions are subclasses that an app can extend', static function (): void {
 	check((new \ReflectionClass(UploadException::class))->isAbstract() && \is_subclass_of(UploadException::class, \RuntimeException::class), 'UploadException is abstract and extends RuntimeException');
 
 	foreach ([UploadRejectedException::class, UploadConfigException::class, UploadStorageException::class] as $class) {
 		$reflection = new \ReflectionClass($class);
-		check($reflection->isFinal() && $reflection->isSubclassOf(UploadException::class), "{$class} is final and extends UploadException");
+		check(!$reflection->isFinal() && $reflection->isSubclassOf(UploadException::class), "{$class} extends UploadException and is not final");
 	}
 });
 

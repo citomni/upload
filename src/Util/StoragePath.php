@@ -40,7 +40,7 @@ namespace CitOmni\Upload\Util;
  *   $directory = StoragePath::join($profileDirectory, $subdir, $shard);
  *   $thumb = StoragePath::variant('docs/9f86d081.jpg', 'thumb', 'webp'); // 'docs/9f86d081-thumb.webp'
  */
-final class StoragePath {
+class StoragePath {
 
 	// One or more "/"-separated segments of [A-Za-z0-9._~-]; a segment never starts with ".".
 	private const string RELATIVE = '#^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$#D';

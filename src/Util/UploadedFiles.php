@@ -51,7 +51,7 @@ namespace CitOmni\Upload\Util;
  *   $file = UploadedFiles::one($_FILES['avatar'] ?? null);
  *   $files = UploadedFiles::many($_FILES['attachments'] ?? null);
  */
-final class UploadedFiles {
+class UploadedFiles {
 
 	// PHP's per-file keys, in PHP's order. full_path is ignored.
 	private const array KEYS = ['name', 'type', 'tmp_name', 'error', 'size'];

@@ -36,7 +36,7 @@ use CitOmni\Upload\Enum\UploadRejection;
  * - A rejection caused by citomni/image keeps the original image exception as
  *   previous, so the detail survives in logs.
  */
-final class UploadRejectedException extends UploadException {
+class UploadRejectedException extends UploadException {
 
 	/**
 	 * Create a rejection.

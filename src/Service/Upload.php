@@ -121,7 +121,7 @@ use CitOmni\Upload\Util\StoragePath;
  *       }
  *   }
  */
-final class Upload extends BaseService {
+class Upload extends BaseService {
 
 	// Keys a profile may contain.
 	private const array PROFILE_KEYS = [
