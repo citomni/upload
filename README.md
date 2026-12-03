@@ -208,7 +208,7 @@ A storage is a `root` and an optional `web_path`. `storages` is an open map: app
 
 - `root` is the absolute path of an existing directory. The deployment provisions the roots; Upload creates validated subdirectories below a root, never the root itself. Store, delete, and cleanup calls throw `UploadConfigException` while the root does not exist; a successful check is memoized per service instance.
 - `web_path` is `null` when the files are served only through a controller that authorizes each request, `''` when the storage root is the web root, or otherwise a relative path that follows the [path rules](#path-rules). A missing key counts as `null`. Any other value throws `UploadConfigException` naming the storage. Only `webPath()` reads and validates `web_path`.
-- The baseline derives its roots from `CITOMNI_APP_PATH` because `CITOMNI_PUBLIC_PATH` is not defined in CLI. Applications with another layout override `root`.
+- The baseline derives its roots from `CITOMNI_APP_PATH`, which the kernel requires, and the standard application layout. An entry point need not define `CITOMNI_PUBLIC_PATH`. Applications with another layout override `root`.
 
 ### File and directory modes
 

@@ -40,7 +40,7 @@ namespace CitOmni\Upload\Boot;
  * - HTTP routes and CLI commands are dispatch maps, not configuration values.
  * - Keep SQL in Repositories and transport concerns in Controllers or Commands.
  */
-final class Registry {
+class Registry {
 
 	/**
 	 * Services available in both HTTP and CLI mode.
@@ -90,7 +90,8 @@ final class Registry {
 			// exist; Upload only creates subdirectories below it. web_path is the
 			// relative web path a storage is served under, or null when its files
 			// are served only through an authorizing controller. The baseline uses
-			// CITOMNI_APP_PATH because CITOMNI_PUBLIC_PATH is not defined in CLI.
+			// CITOMNI_APP_PATH, which the kernel requires; an entry point need not
+			// define CITOMNI_PUBLIC_PATH.
 			'storages' => [
 				'public' => [
 					'root'     => \CITOMNI_APP_PATH . '/public/uploads/u',
