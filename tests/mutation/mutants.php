@@ -335,12 +335,12 @@ return [
 
 	[
 		'id' => 'intake-01',
-		'label' => 'INI_SIZE mapped as Partial',
+		'label' => 'INI_SIZE not rejected as TooLarge',
 		'file' => 'src/Service/Upload.php',
 		'edits' => [
 			[
-				"\\UPLOAD_ERR_INI_SIZE, \\UPLOAD_ERR_FORM_SIZE => new UploadRejectedException(UploadRejection::TooLarge",
-				"\\UPLOAD_ERR_FORM_SIZE => new UploadRejectedException(UploadRejection::TooLarge",
+				"\t\tif (\$error === \\UPLOAD_ERR_INI_SIZE) {",
+				"\t\tif (false) {",
 			],
 		],
 		'tests' => ['intake', 'http-upload', 'storage'],
@@ -413,12 +413,12 @@ return [
 
 	[
 		'id' => 'intake-07',
-		'label' => 'rejectionMessage ignores txt',
+		'label' => 'messages ignore txt',
 		'file' => 'src/Service/Upload.php',
 		'edits' => [
 			[
-				"\t\tif (!\$this->app->hasService('txt')) {\n\t\t\treturn \$reason->fallbackMessage();\n\t\t}\n",
-				"\t\treturn \$reason->fallbackMessage();\n",
+				"\t\tif (\$this->app->hasService('txt')) {\n\t\t\treturn \$this->app->txt->get(\$key, 'upload', 'citomni/upload', \$english, \$vars);\n\t\t}\n",
+				"",
 			],
 		],
 		'tests' => ['intake', 'http-upload', 'storage'],
@@ -426,12 +426,12 @@ return [
 
 	[
 		'id' => 'intake-08',
-		'label' => 'rejectionMessage wrong layer',
+		'label' => 'messages read the wrong layer',
 		'file' => 'src/Service/Upload.php',
 		'edits' => [
 			[
-				"'upload', 'citomni/upload', \$reason->fallbackMessage()",
-				"'upload', 'app', \$reason->fallbackMessage()",
+				"'upload', 'citomni/upload', \$english, \$vars",
+				"'upload', 'app', \$english, \$vars",
 			],
 		],
 		'tests' => ['intake', 'http-upload', 'storage'],
@@ -539,6 +539,45 @@ return [
 			],
 		],
 		'tests' => ['intake', 'http-upload'],
+	],
+
+	[
+		'id' => 'intake-17',
+		'label' => 'INI_SIZE limit ignores max_bytes',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"\t\treturn \$maxBytes === null ? \$iniBytes : \\min(\$maxBytes, \$iniBytes);\n",
+				"\t\treturn \$iniBytes;\n",
+			],
+		],
+		'tests' => ['intake', 'http-upload'],
+	],
+
+	[
+		'id' => 'intake-18',
+		'label' => 'rejection messages name no limit',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"if (\$reason === UploadRejection::TooLarge && \\is_int(\$limit) && \$limit > 0) {",
+				"if (false) {",
+			],
+		],
+		'tests' => ['intake'],
+	],
+
+	[
+		'id' => 'intake-19',
+		'label' => 'messageWithName() drops the name',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"return \$this->text('message_with_name', self::MESSAGE_WITH_NAME, ['name' => \$name, 'message' => \$message]);",
+				"return \$message;",
+			],
+		],
+		'tests' => ['intake'],
 	],
 
 	// -- Batches: storeUploads() and cleanupStored() ----------------------------------

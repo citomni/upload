@@ -33,9 +33,10 @@ use CitOmni\Upload\Util\UploadedFiles;
  * fallback for files that were not uploaded); checkUpload() in the same scope,
  * without the storage preconditions it never needs; storeUploads() in the same
  * scope (the same checks first, also for an empty list, collected rejections,
- * faults that propagate, and #[\NoDiscard]); rejectionMessage() in both forms,
- * with and without the txt service, and rejectionMessageWithName(); and the
- * shipped language files.
+ * faults that propagate, and #[\NoDiscard]); the limit an INI_SIZE rejection
+ * carries; rejectionMessage() in both forms, with and without the txt service,
+ * with the limit of a file that is too large; rejectionMessageWithName() and
+ * messageWithName(); and the shipped language files.
  *
  * is_uploaded_file() is false outside an HTTP upload, so everything past the
  * provenance check is covered by tests/http-upload/.
@@ -123,12 +124,16 @@ $setup = static function (array $upload = [], array $services = []) use ($dir): 
 
 $profile = ['storage' => 'files', 'accept' => ['application/pdf'], 'max_bytes' => 1000];
 
+// PHP's upload_max_filesize in bytes, and the limit an INI_SIZE rejection names for $profile.
+$iniBytes = \ini_parse_quantity((string)\ini_get('upload_max_filesize'));
+$iniLimit = $iniBytes > 0 ? \min($profile['max_bytes'], $iniBytes) : $profile['max_bytes'];
+
 /** An entry as PHP reports it; tmp_name is "" for every upload error. */
 $entry = static fn(int $error, string $tmpName = '', string $name = 'report.pdf'): array
 	=> ['name' => $name, 'type' => 'application/pdf', 'tmp_name' => $tmpName, 'error' => $error, 'size' => 0];
 
 $rejections = [
-	\UPLOAD_ERR_INI_SIZE => [UploadRejection::TooLarge, ['original_name' => 'report.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE]],
+	\UPLOAD_ERR_INI_SIZE => [UploadRejection::TooLarge, ['original_name' => 'report.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE, 'max_bytes' => $iniLimit]],
 	\UPLOAD_ERR_FORM_SIZE => [UploadRejection::TooLarge, ['original_name' => 'report.pdf', 'upload_error' => \UPLOAD_ERR_FORM_SIZE]],
 	\UPLOAD_ERR_PARTIAL => [UploadRejection::Partial, ['original_name' => 'report.pdf', 'upload_error' => \UPLOAD_ERR_PARTIAL]],
 	\UPLOAD_ERR_NO_FILE => [UploadRejection::NoFile, ['upload_error' => \UPLOAD_ERR_NO_FILE]],
@@ -355,6 +360,25 @@ test('checkUpload() maps every upload error code as storeUpload() does', static 
 	}
 });
 
+test('an INI_SIZE rejection carries the smaller of max_bytes and upload_max_filesize as max_bytes, and a FORM_SIZE rejection carries none', static function () use ($setup, $profile, $entry, $iniBytes): void {
+	requires($iniBytes > 1, 'upload_max_filesize sets no limit above 1 byte');
+	[$upload] = $setup();
+
+	$limits = [
+		'a profile limit below upload_max_filesize' => [$iniBytes - 1, $iniBytes - 1],
+		'a profile limit above upload_max_filesize' => [$iniBytes + 1, $iniBytes],
+		'no profile limit' => [null, $iniBytes],
+	];
+
+	foreach ($limits as $why => [$maxBytes, $expected]) {
+		$e = expectThrows(UploadRejectedException::class, static fn() => $upload->checkUpload($entry(\UPLOAD_ERR_INI_SIZE), ['max_bytes' => $maxBytes] + $profile), "INI_SIZE with {$why} is a rejection");
+		check(($e->context['max_bytes'] ?? null) === $expected, "INI_SIZE with {$why} carries max_bytes {$expected}");
+	}
+
+	$e = expectThrows(UploadRejectedException::class, static fn() => $upload->checkUpload($entry(\UPLOAD_ERR_FORM_SIZE), $profile), 'FORM_SIZE is a rejection');
+	check(!\array_key_exists('max_bytes', $e->context), 'FORM_SIZE carries no max_bytes, because MAX_FILE_SIZE comes from the client');
+});
+
 test('checkUpload() checks neither the storage root nor the modes, because it places nothing in storage', static function () use ($setup, $profile, $entry): void {
 	[$upload] = $setup();
 	$e = expectThrows(UploadRejectedException::class, static fn() => $upload->checkUpload($entry(\UPLOAD_ERR_PARTIAL), ['storage' => 'gone'] + $profile), 'checkUpload() with an unprovisioned storage root');
@@ -434,7 +458,7 @@ test('storeUploads() is #[\NoDiscard] and resolves neither image nor txt', stati
 });
 
 
-// -- 7. rejectionMessage() and rejectionMessageWithName() -------------------------------
+// -- 7. rejectionMessage(), rejectionMessageWithName() and messageWithName() -----------
 
 test('rejectionMessage() gives the English fallback in both forms without the txt service', static function () use ($setup): void {
 	[$upload, , $app] = $setup([], ['txt' => null]);
@@ -455,50 +479,116 @@ test('rejectionMessage() translates both forms through txt with the citomni/uplo
 	[$upload] = $setup([], ['txt' => $txt]);
 
 	check($upload->rejectionMessage(UploadRejection::TooLarge) === 'Filen er for stor.', 'the reason form is translated through txt');
-	check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, ['size' => 11, 'max_bytes' => 10])) === 'Filen er for stor.', 'the exception form is translated through txt');
+	check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => 'a.pdf', 'upload_error' => \UPLOAD_ERR_FORM_SIZE])) === 'Filen er for stor.', 'the exception form without a limit is translated through txt');
 
 	$expectedCall = ['key' => 'too_large', 'file' => 'upload', 'layer' => 'citomni/upload', 'default' => 'The file is too large.', 'vars' => []];
 	check($txt->calls === [$expectedCall, $expectedCall], 'txt gets the reason value, the upload file, the citomni/upload layer, the fallback as default, and no vars');
 	check($upload->rejectionMessage(UploadRejection::Empty) === 'The file is empty.', 'a key that txt cannot resolve gives the fallback');
 });
 
+test('rejectionMessage() names the limit of a file that is too large when the context holds max_bytes', static function () use ($setup): void {
+	[$upload, , $app] = $setup([], ['txt' => null]);
+	$tooLarge = static fn(array $context): string => $upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, $context));
+
+	check($tooLarge(['original_name' => 'a.pdf', 'size' => 11, 'max_bytes' => 10]) === 'The file is too large (at most 10 B).', 'a limit below 1 KB is written in bytes');
+	check($tooLarge(['original_name' => 'a.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE, 'max_bytes' => 1572864]) === 'The file is too large (at most 1.5 MB).', 'without locale.format, the decimal separator is "."');
+	check($tooLarge(['original_name' => 'a.pdf', 'size' => 16_000_000, 'max_bytes' => 15 * 1024 * 1024]) === 'The file is too large (at most 15 MB).', 'a whole limit has no decimal');
+
+	foreach ([['max_bytes' => '10'], ['max_bytes' => 0], ['max_bytes' => null]] as $context) {
+		check($tooLarge($context) === 'The file is too large.', 'a max_bytes that is not an int above 0 gives the text without a limit: ' . \json_encode($context));
+	}
+
+	check($upload->rejectionMessage(UploadRejection::TooLarge) === 'The file is too large.', 'the reason form names no limit');
+	check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::Empty, ['size' => 0, 'max_bytes' => 10])) === 'The file is empty.', 'only TooLarge names the limit');
+	check(!\in_array('txt', $app->touched, true), 'without a registered txt service, txt is never resolved');
+});
+
+test('rejectionMessage() writes the limit with cfg locale.format.decimal_separator and translates it through txt', static function (): void {
+	$txt = new RecordingTxt();
+	$txt->texts = ['too_large_with_limit' => 'Filen er for stor (maks. %LIMIT%).'];
+	$upload = new Upload(testApp(testCfg(['locale' => ['format' => ['decimal_separator' => ',']]]), ['txt' => $txt]));
+
+	check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, ['size' => 2_000_000, 'max_bytes' => 1572864])) === 'Filen er for stor (maks. 1,5 MB).', 'the translated text gets the limit with the decimal separator of cfg');
+	check($txt->calls === [[
+		'key' => 'too_large_with_limit',
+		'file' => 'upload',
+		'layer' => 'citomni/upload',
+		'default' => 'The file is too large (at most %LIMIT%).',
+		'vars' => ['limit' => '1,5 MB'],
+	]], 'txt gets the key too_large_with_limit, the English text as default, and the limit as var');
+});
+
+test('a locale.format.decimal_separator that is not one character is a configuration error once a limit is named', static function (): void {
+	foreach (['' => '""', ',,' => '",,"', 1 => '1'] as $separator => $shown) {
+		$upload = new Upload(testApp(testCfg(['locale' => ['format' => ['decimal_separator' => $separator]]]), ['txt' => null]));
+		check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, ['size' => 11])) === 'The file is too large.', "a text without a limit does not read the separator {$shown}");
+
+		$e = expectThrows(UploadConfigException::class, static fn() => $upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, ['max_bytes' => 10])), "the separator {$shown} is a configuration error");
+		check(\str_contains($e->getMessage(), 'locale.format.decimal_separator') && \str_contains($e->getMessage(), 'got ' . $shown), "the message names the cfg key and the value {$shown}");
+	}
+});
+
 test('rejectionMessageWithName() puts the client file name in front of the text, and gives the text alone without a name', static function () use ($setup): void {
 	[$upload] = $setup([], ['txt' => null]);
 
 	$named = new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => 'photo.jpg', 'size' => 11, 'max_bytes' => 10]);
-	check($upload->rejectionMessageWithName($named) === 'photo.jpg: The file is too large.', 'the name and the text are joined by ": "');
+	check($upload->rejectionMessageWithName($named) === '"photo.jpg": The file is too large (at most 10 B).', 'the name in double quotes and ": " come before the text');
 
 	foreach ([[], ['original_name' => ''], ['original_name' => 7]] as $context) {
 		check($upload->rejectionMessageWithName(new UploadRejectedException(UploadRejection::TooLarge, $context)) === 'The file is too large.', 'without a non-empty string name, the text stands alone: ' . \json_encode($context));
 	}
 });
 
-test('rejectionMessageWithName() puts the name in front of the text that txt translates', static function () use ($setup): void {
+test('rejectionMessageWithName() puts the name in front of the text that txt translates, in the translated form', static function () use ($setup): void {
 	$txt = new RecordingTxt();
-	$txt->texts = ['too_large' => 'Filen er for stor.'];
+	$txt->texts = ['too_large' => 'Filen er for stor.', 'message_with_name' => '»%NAME%«: %MESSAGE%'];
 	[$upload] = $setup([], ['txt' => $txt]);
 
-	check($upload->rejectionMessageWithName(new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => 'foto.jpg'])) === 'foto.jpg: Filen er for stor.', 'the translated text follows the name');
+	check($upload->rejectionMessageWithName(new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => 'foto.jpg'])) === '»foto.jpg«: Filen er for stor.', 'the translated text follows the name in the translated form');
+});
+
+test('messageWithName() puts a client file name in front of any message, and gives the message alone without a name', static function () use ($setup): void {
+	[$upload, , $plainApp] = $setup([], ['txt' => null]);
+	check($upload->messageWithName('a.pdf', 'The PDF is damaged.') === '"a.pdf": The PDF is damaged.', 'without txt, the name stands in double quotes before ": " and the message');
+	check($upload->messageWithName('%MESSAGE%.pdf', 'x') === '"%MESSAGE%.pdf": x', 'a placeholder in the name is not filled in');
+	check(!\in_array('txt', $plainApp->touched, true), 'without a registered txt service, txt is never resolved');
+
+	$txt = new RecordingTxt();
+	$txt->texts = ['message_with_name' => '»%NAME%«: %MESSAGE%'];
+	[$upload, , $app] = $setup([], ['txt' => $txt]);
+
+	check($upload->messageWithName('', 'PDF-filen er beskadiget.') === 'PDF-filen er beskadiget.' && !\in_array('txt', $app->touched, true), 'without a name, the message stands alone and txt is not resolved');
+	check($upload->messageWithName('a.pdf', 'PDF-filen er beskadiget.') === '»a.pdf«: PDF-filen er beskadiget.', 'with txt, the name and the message fill the translated form');
+	check($txt->calls === [[
+		'key' => 'message_with_name',
+		'file' => 'upload',
+		'layer' => 'citomni/upload',
+		'default' => '"%NAME%": %MESSAGE%',
+		'vars' => ['name' => 'a.pdf', 'message' => 'PDF-filen er beskadiget.'],
+	]], 'txt gets the key message_with_name, the English form as default, and the name and the message as vars');
 });
 
 
 // -- 8. Language files ------------------------------------------------------------------
 
 $languages = \dirname(__DIR__, 2) . '/language';
-$keys = \array_map(static fn(UploadRejection $reason): string => $reason->value, UploadRejection::cases());
+$keys = [...\array_map(static fn(UploadRejection $reason): string => $reason->value, UploadRejection::cases()), 'too_large_with_limit', 'message_with_name'];
 
-test('language/en/upload.php has one key per UploadRejection value, in enum order, with the fallback texts', static function () use ($languages, $keys): void {
+test('language/en/upload.php has the UploadRejection values in enum order and the two other keys, with the English texts of the code', static function () use ($languages, $keys): void {
 	$en = require $languages . '/en/upload.php';
-	check(\is_array($en) && \array_keys($en) === $keys, 'language/en/upload.php has one key per UploadRejection value, in enum order');
+	check(\is_array($en) && \array_keys($en) === $keys, 'language/en/upload.php has one key per UploadRejection value, in enum order, then too_large_with_limit and message_with_name');
 
 	foreach (UploadRejection::cases() as $reason) {
 		check($en[$reason->value] === $reason->fallbackMessage(), "the English text for {$reason->value} is the fallback message");
 	}
+
+	check($en['too_large_with_limit'] === (new \ReflectionClassConstant(Upload::class, 'TOO_LARGE_WITH_LIMIT'))->getValue(), 'the English text for too_large_with_limit is Upload::TOO_LARGE_WITH_LIMIT');
+	check($en['message_with_name'] === (new \ReflectionClassConstant(Upload::class, 'MESSAGE_WITH_NAME'))->getValue(), 'the English text for message_with_name is Upload::MESSAGE_WITH_NAME');
 });
 
-test('language/da/upload.php has one key per UploadRejection value, in enum order, with the shipped texts', static function () use ($languages, $keys): void {
+test('language/da/upload.php has the keys of the English file, with the shipped texts', static function () use ($languages, $keys): void {
 	$da = require $languages . '/da/upload.php';
-	check(\is_array($da) && \array_keys($da) === $keys, 'language/da/upload.php has one key per UploadRejection value, in enum order');
+	check(\is_array($da) && \array_keys($da) === $keys, 'language/da/upload.php has the keys of language/en/upload.php, in the same order');
 	check($da === [
 		'no_file' => 'Der blev ikke uploadet nogen fil.',
 		'partial' => 'Filen blev kun delvist uploadet. Prøv igen.',
@@ -506,15 +596,25 @@ test('language/da/upload.php has one key per UploadRejection value, in enum orde
 		'empty' => 'Filen er tom.',
 		'type_not_allowed' => 'Denne filtype er ikke tilladt.',
 		'invalid_image' => 'Billedet kunne ikke behandles. Det kan være beskadiget, for stort, animeret eller i et format, der ikke understøttes.',
+		'too_large_with_limit' => 'Filen er for stor (maks. %LIMIT%).',
+		'message_with_name' => '»%NAME%«: %MESSAGE%',
 	], 'the Danish texts are exactly the shipped ones');
 });
 
-test('the language texts are non-empty and have no placeholders', static function () use ($languages): void {
-	$en = require $languages . '/en/upload.php';
-	$da = require $languages . '/da/upload.php';
+test('the language texts are non-empty and have exactly the placeholders that their key fills in', static function () use ($languages): void {
+	$placeholders = ['too_large_with_limit' => ['%LIMIT%'], 'message_with_name' => ['%MESSAGE%', '%NAME%']];
 
-	foreach ([...\array_values($en), ...\array_values($da)] as $text) {
-		check(\is_string($text) && $text !== '' && !\str_contains($text, '%'), 'texts are non-empty and have no placeholders: ' . $text);
+	foreach (['en', 'da'] as $language) {
+		$texts = require $languages . '/' . $language . '/upload.php';
+
+		foreach ($texts as $key => $text) {
+			check(\is_string($text) && $text !== '', "{$language}: the text for {$key} is a non-empty string");
+
+			\preg_match_all('/%[A-Z_]+%/', $text, $matches);
+			$found = \array_values(\array_unique($matches[0]));
+			\sort($found);
+			check($found === ($placeholders[$key] ?? []) && \substr_count($text, '%') === 2 * \count($matches[0]), "{$language}: the text for {$key} has exactly the placeholders " . \json_encode($placeholders[$key] ?? []));
+		}
 	}
 });
 

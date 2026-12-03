@@ -234,7 +234,7 @@ A profile is a named upload policy under `upload.profiles.<name>`. Every method 
 - Unknown keys throw `UploadConfigException`. A typo such as `images` would otherwise store unprocessed originals, possibly with EXIF and GPS data, in a public storage.
 - An explicit `null` is valid only where the type allows it (`max_bytes`, `hash`, `image`). It never stands in for a default.
 - `accept` entries are lowercased and de-aliased like detected types (see [MIME types and extensions](#mime-types-and-extensions)) and must then be a bare `type/subtype` of RFC 6838 characters. Patterns such as `image/*`, parameters, and surrounding whitespace are rejected because they would never match a detected type. `'*'` cannot be combined with other entries.
-- `max_bytes` is Upload's policy. It is not compared with PHP's `upload_max_filesize` or `post_max_size`, which act before Upload sees a file.
+- `max_bytes` is Upload's policy. It is not compared with PHP's `upload_max_filesize` or `post_max_size`, which act before Upload sees a file. A rejection for `UPLOAD_ERR_INI_SIZE` carries the smaller of `max_bytes` and `upload_max_filesize` as its limit, so its message names the limit the user meets; see [Rejections](#rejections).
 - Configuration layers merge associative arrays deeply but replace lists. An application that overrides a package profile's `accept` replaces the list instead of extending it.
 - `acceptedTypes($profile)` returns the canonical types of `accept` as a list, in order and without duplicates, and `[]` for `['*']`. An adapter joins them with commas for the `accept` attribute of a file input, so the file picker offers what the profile admits: `\implode(',', $this->app->upload->acceptedTypes('avatar'))`. It resolves the profile like every other method, so an invalid profile throws `UploadConfigException`.
 
@@ -339,6 +339,8 @@ final class Upload extends BaseService {
 
 	public function rejectionMessageWithName(UploadRejectedException $rejection): string {}
 
+	public function messageWithName(string $name, string $message): string {}
+
 	public function delete(string $storage, string ...$paths): void {}
 
 	public function deleteWithVariants(string $path, string|array $profile): void {}
@@ -371,10 +373,11 @@ OriginalName::sanitize(?string $name): string
 MimeMap::canonical(string $mime): string
 MimeMap::extension(string $canonicalMime): string
 MimeMap::imageFormat(string $canonicalMime): ?ImageFormat
+ByteSize::format(int $bytes, string $decimalSeparator): string
 ```
 
 - `storeUpload()`, `storeUploads()`, and `storeLocal()` carry `#[\NoDiscard]`, because a stored file whose path is never persisted is an orphan. `checkUpload()` stores nothing and carries no attribute. Neither do `delete*()` and `cleanup*()`; callers deliberately ignore cleanup results.
-- The service does no work at construction. Named profiles, storage roots, web paths, modes, and the `finfo` instance are resolved lazily and memoized per service instance. `$this->app->image` is resolved only on the image path, because its initialization reads and validates `image.*`.
+- The service does no work at construction. Named profiles, storage roots, web paths, modes, the `finfo` instance, and the decimal separator of messages are resolved lazily and memoized per service instance. `$this->app->image` is resolved only on the image path, because its initialization reads and validates `image.*`.
 - Deletion and the path methods are described under [Deleting files and deriving paths](#deleting-files-and-deriving-paths).
 
 ### `storeUpload()`
@@ -474,14 +477,25 @@ $stored = $this->app->upload->storeLocal($path, 'archived_document', (string)$ow
 Returns end-user text for a rejection. It takes the exception or its reason. The reason form serves an adapter whose `UploadedFiles::one()` returned `null`: `rejectionMessage(UploadRejection::NoFile)`.
 
 - With the `txt` service registered, it returns `$this->app->txt->get($reason->value, 'upload', 'citomni/upload', $reason->fallbackMessage())`. Without it, it returns the English fallback.
-- The texts have no placeholders. An adapter that wants to show a limit composes it from the exception's `context`, for example `max_bytes`.
-- The package ships `language/en/upload.php` and `language/da/upload.php` with one key per `UploadRejection` value; the English file equals the fallback texts. Txt reads them from the application's `vendor/citomni/upload/language/{locale.language}/upload.php`, so `locale.language` must be a bare language code such as `'da'`. A value such as `'da_DK'` has no fallback to `'da'`: the result is the English text, and Txt logs the missing file.
+- A file that is too large gets its limit when the rejection knows it: a `TooLarge` exception whose `context` holds `max_bytes` gets the key `too_large_with_limit` instead, with the limit as `%LIMIT%`, such as `Filen er for stor (maks. 15 MB).` The reason form and `UPLOAD_ERR_FORM_SIZE` name no limit; see [Rejections](#rejections).
+- The limit is written by `ByteSize::format()`: binary units (1 KB is 1024 bytes), at most one decimal, rounded down so the text never names more than the limit, and no decimal when it is 0. A profile limit of `15 * 1024 * 1024` reads `15 MB`; `15_000_000` reads `14,3 MB`. The decimal separator is cfg `locale.format.decimal_separator`, the number format of citomni/infrastructure, or `.` when the app has no such key. A value that is not a string of one character throws `UploadConfigException` when a limit is written.
+- The package ships `language/en/upload.php` and `language/da/upload.php` with one key per `UploadRejection` value, then `too_large_with_limit` and `message_with_name`; the English file equals the fallback texts. Txt reads them from the application's `vendor/citomni/upload/language/{locale.language}/upload.php`, so `locale.language` must be a bare language code such as `'da'`. A value such as `'da_DK'` has no fallback to `'da'`: the result is the English text, and Txt logs the missing file.
 - Applications cannot override the package's texts through Txt. An application that wants its own texts maps `$e->reason` in its adapter.
-- Txt configuration errors, such as a missing `locale.language`, propagate unchanged. No other Upload method resolves `txt`, except `rejectionMessageWithName()` through `rejectionMessage()`.
+- Txt configuration errors, such as a missing `locale.language`, propagate unchanged. No other Upload method resolves `txt`, except `messageWithName()`, and `rejectionMessageWithName()` through both.
 
 ### `rejectionMessageWithName()`
 
-Returns the `original_name` of the rejection's `context`, `: ` and the text of `rejectionMessage()`, such as `photo.jpg: The file is too large.` Without a non-empty `original_name` in the context, it returns the text alone. After Post/Redirect/Get the file input is empty again, so the name tells the user which file was refused. It takes the exception only, because the reason form carries no name.
+Returns the text of `rejectionMessage()` after the `original_name` of the rejection's `context`, in the form of `messageWithName()`: `»photo.jpg«: Filen er for stor (maks. 15 MB).` in Danish, `"photo.jpg": The file is too large (at most 15 MB).` in English. Without a non-empty `original_name` in the context, it returns the text alone. After Post/Redirect/Get the file input is empty again, so the name tells the user which file was refused. It takes the exception only, because the reason form carries no name.
+
+### `messageWithName()`
+
+Puts a client file name in front of any message about that file, in the form of the key `message_with_name`: `»%NAME%«: %MESSAGE%` in Danish, `"%NAME%": %MESSAGE%` in English and without the `txt` service. An adapter that lists messages of its own next to the rejections, such as the result of a content check after `checkUpload()`, uses it so every line names its file the same way. An empty name gives the message alone.
+
+```php
+$problems[] = $this->app->upload->messageWithName($checked['original_name'], $message);
+```
+
+Show such lines one per file. Joined into one flash message, they need `white-space: pre-line` or a list in the template to stay on separate lines.
 
 ---
 
@@ -566,13 +580,15 @@ The reasons are cases of `CitOmni\Upload\Enum\UploadRejection`:
 |---|---|---|---|
 | `NoFile` | `no_file` | `UPLOAD_ERR_NO_FILE` reaches `storeUpload()` | `upload_error` |
 | `Partial` | `partial` | `UPLOAD_ERR_PARTIAL` | `original_name`, `upload_error` |
-| `TooLarge` | `too_large` | `UPLOAD_ERR_INI_SIZE` or `UPLOAD_ERR_FORM_SIZE` | `original_name`, `upload_error` |
+| `TooLarge` | `too_large` | `UPLOAD_ERR_INI_SIZE` | `original_name`, `upload_error`; `max_bytes` when a limit is known |
+| `TooLarge` | `too_large` | `UPLOAD_ERR_FORM_SIZE` | `original_name`, `upload_error` |
 | `TooLarge` | `too_large` | The size exceeds `max_bytes` | `original_name`, `size`, `max_bytes` |
 | `Empty` | `empty` | The file has 0 bytes | `original_name`, `size` (`0`) |
 | `TypeNotAllowed` | `type_not_allowed` | The detected type is not accepted, or `finfo` and `citomni/image` disagree | `original_name`, `size`, `mime`; on disagreement also `image_mime` |
 | `InvalidImage` | `invalid_image` | `citomni/image` rejects the content (`ImageInputException`) | `original_name`, `size`, `mime`; the image exception is `previous` |
 
 - `upload_error` holds the `UPLOAD_ERR_*` code, so `INI_SIZE` and `FORM_SIZE` can be told apart.
+- `max_bytes` is the limit the user meets, in bytes. For a measured size it is the profile's `max_bytes`. For `INI_SIZE` it is the smaller of the profile's `max_bytes` and PHP's `upload_max_filesize`, or `upload_max_filesize` alone when the profile has no limit. `FORM_SIZE` carries none: the `MAX_FILE_SIZE` field behind it is a value the client sends.
 - The values are stable i18n keys and are never renamed. `fallbackMessage()` returns the English text.
 - `InvalidImage` covers several causes (corrupt, truncated, or unrecognized content, too many pixels, multiple frames, mismatching geometry or ICC profile), because `citomni/image` reports no machine-readable reason, and Upload does not parse exception messages.
 
@@ -1121,9 +1137,9 @@ A suite reports every case as `PASS <case>` on stdout, `FAIL <case> - <reason>` 
 
 | Suite | Covers |
 |---|---|
-| `util` | `StoragePath`, `OriginalName`, `MimeMap`, `UploadRejection`, and the exception hierarchy |
+| `util` | `StoragePath`, `OriginalName`, `MimeMap`, `ByteSize`, `UploadRejection`, and the exception hierarchy |
 | `profile` | Every profile rule, the Registry baseline, memoization, inline profiles, and merge semantics |
-| `intake` | `UploadedFiles`, error-code mapping, check order, provenance, `checkUpload()` and `storeUploads()` without HTTP, `rejectionMessage()`, and the language files |
+| `intake` | `UploadedFiles`, error-code mapping and the limit of `INI_SIZE`, check order, provenance, `checkUpload()` and `storeUploads()` without HTTP, `rejectionMessage()`, `rejectionMessageWithName()`, `messageWithName()`, and the language files |
 | `storage` | Generic validation, plain writes, the result, routing, `$move`, and compensation |
 | `image-path` | The image path against a scripted `citomni/image` double: outputs, order, result fields, exception translation, and compensation |
 | `image-integration` | The real `citomni/image`: `finfo` against `inspect()` on crafted headers and encoded files, and the happy path with GD |
@@ -1144,7 +1160,7 @@ PHP's built-in web server is not optional: when it cannot start on `127.0.0.1`, 
 
 ### Mutation testing
 
-`tests/mutation/` holds a mutation runner and 88 mutants in the areas `profile`, `store`, `intake`, `batch`, `image`, `delete`, and `path`. The runner is named `mutate.php`, not `run.php`, so `tests/run.php` does not run it.
+`tests/mutation/` holds a mutation runner and 91 mutants in the areas `profile`, `store`, `intake`, `batch`, `image`, `delete`, and `path`. The runner is named `mutate.php`, not `run.php`, so `tests/run.php` does not run it.
 
 ```bash
 php tests/mutation/mutate.php            # All mutants.

@@ -38,7 +38,7 @@ Storing an upload:
 
 Upload errors and validation:
 
-- `UPLOAD_ERR_INI_SIZE` and `UPLOAD_ERR_FORM_SIZE` are `TooLarge`, a truncated request is `Partial`, no chosen file is `NoFile`, a zero-byte upload is `Empty`, and an upload above `max_bytes` is `TooLarge`; none of them writes anything.
+- `UPLOAD_ERR_INI_SIZE` and `UPLOAD_ERR_FORM_SIZE` are `TooLarge`, and `UPLOAD_ERR_INI_SIZE` carries the smaller of the profile's `max_bytes` and the server's `upload_max_filesize` as `max_bytes`; a truncated request is `Partial`, no chosen file is `NoFile`, a zero-byte upload is `Empty`, and an upload above `max_bytes` is `TooLarge`; none of them writes anything.
 - A rejected upload stays with PHP and can be stored again within the request, and PHP code is never stored as `.php` or `.jpg`.
 - A path that is not an upload of the request is refused during an upload request too.
 - A failure after the move is compensated, and a failed `move_uploaded_file()` writes nothing and leaves the upload with PHP.

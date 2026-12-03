@@ -24,6 +24,7 @@ use CitOmni\Upload\Enum\UploadRejection;
 use CitOmni\Upload\Exception\UploadConfigException;
 use CitOmni\Upload\Exception\UploadRejectedException;
 use CitOmni\Upload\Exception\UploadStorageException;
+use CitOmni\Upload\Util\ByteSize;
 use CitOmni\Upload\Util\MimeMap;
 use CitOmni\Upload\Util\OriginalName;
 use CitOmni\Upload\Util\StoragePath;
@@ -76,8 +77,10 @@ use CitOmni\Upload\Util\StoragePath;
  *   storeUploads(), these include the files of every entry stored before the
  *   failure.
  * - rejectionMessage() turns a rejection into end-user text through the txt
- *   service when it is registered, with an English fallback.
- *   rejectionMessageWithName() puts the client's file name in front of it.
+ *   service when it is registered, with an English fallback, and names the
+ *   limit when a file is too large and the limit is known.
+ *   rejectionMessageWithName() puts the client's file name in front of it, in
+ *   the form that messageWithName() gives any message about one file.
  * - Deletion: delete() and deleteWithVariants() delete strictly and stop at the
  *   first file they cannot delete; cleanup(), cleanupWithVariants(), and
  *   cleanupStored() remove best effort, log failures, and report whether
@@ -100,9 +103,11 @@ use CitOmni\Upload\Util\StoragePath;
  *   propagate unchanged.
  * - The log service is optional (hasService('log')) and is used only to report
  *   cleanup failures. The txt service is optional and is used only by
- *   rejectionMessage(), also when rejectionMessageWithName() calls it.
- * - init() is omitted: finfo, profiles, storage roots, and modes are resolved
- *   lazily and memoized for the lifetime of the service.
+ *   rejectionMessage() and messageWithName(), also when
+ *   rejectionMessageWithName() calls them.
+ * - init() is omitted: finfo, profiles, storage roots, modes, and the decimal
+ *   separator of messages are resolved lazily and memoized for the lifetime of
+ *   the service.
  *
  * Typical usage:
  *   $file = UploadedFiles::one($_FILES['avatar'] ?? null);
@@ -138,6 +143,12 @@ final class Upload extends BaseService {
 	// Variant keys; the same rule as StoragePath::variant(). "main" is reserved.
 	private const string VARIANT_KEY = '~^[a-z0-9_]+$~D';
 
+	// English text of the language key too_large_with_limit; %LIMIT% is the formatted limit.
+	private const string TOO_LARGE_WITH_LIMIT = 'The file is too large (at most %LIMIT%).';
+
+	// English text of the language key message_with_name; %NAME% is a client file name, %MESSAGE% the text about the file.
+	private const string MESSAGE_WITH_NAME = '"%NAME%": %MESSAGE%';
+
 	/** @var array<string, array<string, mixed>> Normalized named profiles, keyed by profile name. */
 	private array $profiles = [];
 
@@ -155,6 +166,9 @@ final class Upload extends BaseService {
 
 	/** MIME detector, created on first use. */
 	private ?\finfo $finfo = null;
+
+	/** Decimal separator of the limits in messages, from cfg locale.format.decimal_separator; null until first use. */
+	private ?string $decimalSeparator = null;
 
 
 	// ----------------------------------------------------------------
@@ -221,7 +235,7 @@ final class Upload extends BaseService {
 		$this->storageRoot($resolved['storage']);
 		$this->modes();
 
-		$this->requireUpload($tmpName, $error, $originalName);
+		$this->requireUpload($tmpName, $error, $originalName, $resolved['max_bytes']);
 
 		return $this->ingest($tmpName, $resolved, $subdir, $originalName, true);
 	}
@@ -279,7 +293,7 @@ final class Upload extends BaseService {
 		$resolved = $this->resolveProfile($profile);
 		[$tmpName, $originalName, $error] = self::uploadEntry($file, 'checkUpload');
 
-		$this->requireUpload($tmpName, $error, $originalName);
+		$this->requireUpload($tmpName, $error, $originalName, $resolved['max_bytes']);
 		$examined = $this->examine($tmpName, $resolved, $originalName);
 
 		return [
@@ -461,14 +475,17 @@ final class Upload extends BaseService {
 	 * - Accepts the rejection exception or its reason. The reason form lets an
 	 *   adapter report NoFile when UploadedFiles::one() returns null, without
 	 *   creating an exception.
-	 * - With the txt service registered: Txt::get() with the reason value as key,
-	 *   this package's "upload" language file (layer "citomni/upload"), and the
-	 *   English fallback as default.
-	 * - Without the txt service: the English fallback.
+	 * - A TooLarge exception whose context holds max_bytes gets the text of the
+	 *   key too_large_with_limit, with the limit written by ByteSize::format() as
+	 *   %LIMIT%. The decimal separator is cfg locale.format.decimal_separator, or
+	 *   "." when the app has none. Every other rejection, and every reason form,
+	 *   gets the text of its reason value as key.
+	 * - With the txt service registered: Txt::get() with that key, this package's
+	 *   "upload" language file (layer "citomni/upload"), and the English text as
+	 *   default.
+	 * - Without the txt service: the English text.
 	 *
 	 * Notes:
-	 * - The texts have no placeholders. An adapter that wants to show a limit
-	 *   composes it from the exception's context.
 	 * - Txt configuration errors, such as a missing locale.language, propagate
 	 *   unchanged.
 	 *
@@ -477,16 +494,19 @@ final class Upload extends BaseService {
 	 *   $message = $this->app->upload->rejectionMessage(UploadRejection::NoFile);
 	 *
 	 * @param UploadRejectedException|UploadRejection $rejection Rejection, or its reason.
-	 * @return string Translated text, or the English fallback.
+	 * @return string Translated text, or the English text.
+	 * @throws UploadConfigException When the limit is named and cfg locale.format.decimal_separator is not one character.
+	 * @see \CitOmni\Upload\Util\ByteSize::format() How the limit is written.
 	 */
 	public function rejectionMessage(UploadRejectedException|UploadRejection $rejection): string {
 		$reason = $rejection instanceof UploadRejection ? $rejection : $rejection->reason;
+		$limit = $rejection instanceof UploadRejectedException ? ($rejection->context['max_bytes'] ?? null) : null;
 
-		if (!$this->app->hasService('txt')) {
-			return $reason->fallbackMessage();
+		if ($reason === UploadRejection::TooLarge && \is_int($limit) && $limit > 0) {
+			return $this->text('too_large_with_limit', self::TOO_LARGE_WITH_LIMIT, ['limit' => ByteSize::format($limit, $this->decimalSeparator())]);
 		}
 
-		return $this->app->txt->get($reason->value, 'upload', 'citomni/upload', $reason->fallbackMessage());
+		return $this->text($reason->value, $reason->fallbackMessage());
 	}
 
 
@@ -497,8 +517,8 @@ final class Upload extends BaseService {
 	 * file was refused.
 	 *
 	 * Behavior:
-	 * - Returns the original_name of the rejection's context, ": " and the text of
-	 *   rejectionMessage().
+	 * - Returns messageWithName() with the original_name of the rejection's context and the
+	 *   text of rejectionMessage().
 	 * - Returns the text alone when the context holds no non-empty string original_name.
 	 *
 	 * Typical usage:
@@ -506,13 +526,46 @@ final class Upload extends BaseService {
 	 *
 	 * @param UploadRejectedException $rejection Rejection from a store or check method.
 	 * @return string Name and text, or the text alone.
+	 * @throws UploadConfigException When the limit is named and cfg locale.format.decimal_separator is not one character.
 	 * @see \CitOmni\Upload\Service\Upload::rejectionMessage() How the text is chosen.
+	 * @see \CitOmni\Upload\Service\Upload::messageWithName() How the name is put in front of it.
 	 */
 	public function rejectionMessageWithName(UploadRejectedException $rejection): string {
 		$message = $this->rejectionMessage($rejection);
 		$name = $rejection->context['original_name'] ?? null;
 
-		return \is_string($name) && $name !== '' ? $name . ': ' . $message : $message;
+		return \is_string($name) && $name !== '' ? $this->messageWithName($name, $message) : $message;
+	}
+
+
+	/**
+	 * Return an end-user message about one file, after the client's name of the file.
+	 *
+	 * For an adapter that lists messages of its own about single files, such as the result of
+	 * a content check, next to the rejections of rejectionMessageWithName(), so that every line
+	 * names its file in the same form.
+	 *
+	 * Behavior:
+	 * - With the txt service registered: Txt::get() with the key message_with_name, this
+	 *   package's "upload" language file (layer "citomni/upload"), the English form as default,
+	 *   and the name and the message as %NAME% and %MESSAGE%.
+	 * - Without the txt service: the English form, the name in double quotes, ": " and the
+	 *   message.
+	 * - Returns the message alone when the name is "".
+	 *
+	 * Typical usage:
+	 *   $problems[] = $this->app->upload->messageWithName($checked['original_name'], $message);
+	 *
+	 * @param string $name Client file name, such as the original_name of a rejection or a check result; "" for none.
+	 * @param string $message End-user text about that file.
+	 * @return string Name and message, or the message alone.
+	 */
+	public function messageWithName(string $name, string $message): string {
+		if ($name === '') {
+			return $message;
+		}
+
+		return $this->text('message_with_name', self::MESSAGE_WITH_NAME, ['name' => $name, 'message' => $message]);
 	}
 
 
@@ -1289,19 +1342,32 @@ final class Upload extends BaseService {
 	/**
 	 * Map a PHP upload error code to a rejection or a storage error.
 	 *
+	 * Behavior:
+	 * - The context of an INI_SIZE rejection also carries max_bytes, the per-file
+	 *   limit that the upload meets, when one is known.
+	 *
 	 * @param int $error UPLOAD_ERR_* code of the file entry.
 	 * @param string $originalName Sanitized original name, for the rejection context.
+	 * @param int|null $maxBytes The profile's max_bytes; null for no service limit.
 	 * @return void Returns only for UPLOAD_ERR_OK.
 	 * @throws UploadRejectedException For INI_SIZE and FORM_SIZE (TooLarge), PARTIAL (Partial), and NO_FILE (NoFile); the context carries upload_error.
 	 * @throws UploadStorageException For NO_TMP_DIR, CANT_WRITE, EXTENSION, and unknown codes.
+	 * @see \CitOmni\Upload\Service\Upload::uploadLimit() Which limit an upload meets.
 	 */
-	private function mapUploadError(int $error, string $originalName): void {
+	private function mapUploadError(int $error, string $originalName, ?int $maxBytes): void {
 		if ($error === \UPLOAD_ERR_OK) {
 			return;
 		}
 
+		// Only INI_SIZE gets a limit: the MAX_FILE_SIZE behind FORM_SIZE is a value the client sends.
+		if ($error === \UPLOAD_ERR_INI_SIZE) {
+			$limit = self::uploadLimit($maxBytes);
+
+			throw new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => $originalName, 'upload_error' => $error] + ($limit === null ? [] : ['max_bytes' => $limit]));
+		}
+
 		throw match ($error) {
-			\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE => new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => $originalName, 'upload_error' => $error]),
+			\UPLOAD_ERR_FORM_SIZE => new UploadRejectedException(UploadRejection::TooLarge, ['original_name' => $originalName, 'upload_error' => $error]),
 			\UPLOAD_ERR_PARTIAL => new UploadRejectedException(UploadRejection::Partial, ['original_name' => $originalName, 'upload_error' => $error]),
 			\UPLOAD_ERR_NO_FILE => new UploadRejectedException(UploadRejection::NoFile, ['upload_error' => $error]),
 			default => new UploadStorageException(\sprintf(
@@ -1341,18 +1407,37 @@ final class Upload extends BaseService {
 
 
 	/**
+	 * Return the per-file limit that an upload meets: the smaller of the profile's max_bytes and PHP's upload_max_filesize.
+	 *
+	 * @param int|null $maxBytes The profile's max_bytes; null for no service limit.
+	 * @return int|null Bytes; null when neither limit is set.
+	 */
+	private static function uploadLimit(?int $maxBytes): ?int {
+		// upload_max_filesize is PHP_INI_PERDIR: ini_set() cannot change it, so this is the value PHP enforced for the request.
+		$iniBytes = \ini_parse_quantity((string)\ini_get('upload_max_filesize'));
+
+		if ($iniBytes <= 0) {
+			return $maxBytes;
+		}
+
+		return $maxBytes === null ? $iniBytes : \min($maxBytes, $iniBytes);
+	}
+
+
+	/**
 	 * Map the upload error code, then require that the file was uploaded in the current request.
 	 *
 	 * @param string $tmpName PHP's temporary file name.
 	 * @param int $error UPLOAD_ERR_* code of the file entry.
 	 * @param string $originalName Sanitized original name, for the rejection context.
+	 * @param int|null $maxBytes The profile's max_bytes; null for no service limit.
 	 * @return void
 	 * @throws UploadRejectedException For client-side upload errors.
 	 * @throws UploadStorageException For server-side upload errors.
 	 * @throws \InvalidArgumentException When the file was not uploaded in the current request.
 	 */
-	private function requireUpload(string $tmpName, int $error, string $originalName): void {
-		$this->mapUploadError($error, $originalName);
+	private function requireUpload(string $tmpName, int $error, string $originalName, ?int $maxBytes): void {
+		$this->mapUploadError($error, $originalName, $maxBytes);
 
 		if (!\is_uploaded_file($tmpName)) {
 			throw new \InvalidArgumentException('Not a file uploaded in the current request: ' . $tmpName . '. Use storeLocal() for local files.');
@@ -1998,6 +2083,61 @@ final class Upload extends BaseService {
 		} catch (\Throwable) {
 			// Best effort by contract; see the method description.
 		}
+	}
+
+
+	// ----------------------------------------------------------------
+	// Messages
+	// ----------------------------------------------------------------
+
+	/**
+	 * Return one text of this package's "upload" language file, with its placeholders filled in.
+	 *
+	 * Behavior:
+	 * - With the txt service registered: Txt::get() with the key, the layer "citomni/upload",
+	 *   the English text as default, and $vars.
+	 * - Without the txt service: the English text, with each %KEY% of $vars replaced, the
+	 *   placeholder name being the uppercased key.
+	 *
+	 * @param string $key Key in the upload language file.
+	 * @param string $english English text: the default for Txt, and the text without the txt service.
+	 * @param array<string, string> $vars Placeholder values by lowercase placeholder name.
+	 * @return string
+	 */
+	private function text(string $key, string $english, array $vars = []): string {
+		if ($this->app->hasService('txt')) {
+			return $this->app->txt->get($key, 'upload', 'citomni/upload', $english, $vars);
+		}
+
+		$placeholders = [];
+		foreach ($vars as $name => $value) {
+			$placeholders['%' . \strtoupper($name) . '%'] = $value;
+		}
+
+		// One strtr() pass: a value that contains a placeholder is not filled in again.
+		return $placeholders === [] ? $english : \strtr($english, $placeholders);
+	}
+
+
+	/**
+	 * Return the decimal separator for the limits in messages, read and checked once.
+	 *
+	 * @return string One character; "." when the app's cfg has no locale.format.decimal_separator.
+	 * @throws UploadConfigException When cfg locale.format.decimal_separator is not a string of one character.
+	 */
+	private function decimalSeparator(): string {
+		if ($this->decimalSeparator !== null) {
+			return $this->decimalSeparator;
+		}
+
+		// locale.format belongs to citomni/infrastructure, which this package only suggests.
+		$separator = $this->app->cfg->locale->format->decimal_separator ?? '.';
+
+		if (!\is_string($separator) || \strlen($separator) !== 1) {
+			throw new UploadConfigException('locale.format.decimal_separator must be a string of one character, such as "," or "."; got ' . self::describe($separator) . '.');
+		}
+
+		return $this->decimalSeparator = $separator;
 	}
 
 

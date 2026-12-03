@@ -22,6 +22,8 @@ namespace CitOmni\Upload\Tests\Support;
  * - Records every call as ['key', 'file', 'layer', 'default', 'vars'].
  * - Returns texts[$key] when it is set, otherwise $default, as Txt does for a
  *   missing key.
+ * - Fills in the placeholders of the result as Txt does: each %KEY% token, with
+ *   the keys of vars uppercased, in one strtr() pass.
  */
 final class RecordingTxt {
 
@@ -40,12 +42,17 @@ final class RecordingTxt {
 	 * @param string $layer "app" or "vendor/package".
 	 * @param string $default Fallback text.
 	 * @param array<string, mixed> $vars Placeholder values.
-	 * @return string The configured text, or $default.
+	 * @return string The configured text, or $default, with the placeholders filled in.
 	 */
 	public function get(string $key, string $file, string $layer = 'app', string $default = '', array $vars = []): string {
 		$this->calls[] = ['key' => $key, 'file' => $file, 'layer' => $layer, 'default' => $default, 'vars' => $vars];
 
-		return $this->texts[$key] ?? $default;
+		$map = [];
+		foreach ($vars as $name => $value) {
+			$map['%' . \strtoupper((string)$name) . '%'] = (string)$value;
+		}
+
+		return \strtr($this->texts[$key] ?? $default, $map);
 	}
 
 

@@ -265,7 +265,7 @@ try {
 		$root = $newRoot();
 		$report = $request(['root' => $root, 'probes' => [['one', 'f', []]], 'calls' => [$anyCall]], [['f', 'big.bin', \str_repeat('x', 2048)]]);
 		check(($report['probes'][0]['error'] ?? null) === \UPLOAD_ERR_INI_SIZE && $report['probes'][0]['tmp_name'] === '', 'PHP reports UPLOAD_ERR_INI_SIZE above upload_max_filesize, and one() keeps it');
-		check(($report['calls'][0]['error']['reason'] ?? null) === 'too_large' && $report['calls'][0]['error']['context'] === ['original_name' => 'big.bin', 'upload_error' => \UPLOAD_ERR_INI_SIZE], 'UPLOAD_ERR_INI_SIZE is rejected as TooLarge, with upload_error');
+		check(($report['calls'][0]['error']['reason'] ?? null) === 'too_large' && $report['calls'][0]['error']['context'] === ['original_name' => 'big.bin', 'upload_error' => \UPLOAD_ERR_INI_SIZE, 'max_bytes' => 1024], 'UPLOAD_ERR_INI_SIZE is rejected as TooLarge, with upload_error and upload_max_filesize, below the profile limit, as max_bytes');
 		check(filesUnder($root) === [], 'the upload error writes nothing');
 	});
 
@@ -450,7 +450,7 @@ try {
 		check(\array_column($errors, 'reason') === ['empty', 'too_large', 'type_not_allowed', 'too_large', 'no_file'], 'checkUpload() rejects as storeUpload() does: Empty, TooLarge (max_bytes), TypeNotAllowed, TooLarge (UPLOAD_ERR_INI_SIZE), and NoFile');
 		check(
 			$errors[1]['context'] === ['original_name' => 'big.pdf', 'size' => \strlen($pdf), 'max_bytes' => 10] && $errors[2]['context']['mime'] !== 'application/pdf'
-			&& $errors[3]['context'] === ['original_name' => 'huge.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE],
+			&& $errors[3]['context'] === ['original_name' => 'huge.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE, 'max_bytes' => 1000],
 			'the rejections carry the same contexts as storeUpload()'
 		);
 		check(\array_column($report['checks'], 'tmp_exists_after') === [true, true, true, null, null] && filesUnder($root) === [], 'a rejected check leaves the upload with PHP and writes nothing');
@@ -513,7 +513,7 @@ try {
 		check(\array_column($rejected, 'reason') === ['type_not_allowed', 'empty', 'too_large'], 'every rejection is collected, in client order, instead of stopping the batch');
 		check(\array_unique(\array_column($rejected, 'class')) === [UploadRejectedException::class], 'the rejections are the UploadRejectedException instances storeUpload() throws');
 		check(
-			\array_column(\array_column($rejected, 'context'), 'original_name') === ['evil.pdf', 'empty.pdf', 'big.pdf'] && $rejected[2]['context'] === ['original_name' => 'big.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE],
+			\array_column(\array_column($rejected, 'context'), 'original_name') === ['evil.pdf', 'empty.pdf', 'big.pdf'] && $rejected[2]['context'] === ['original_name' => 'big.pdf', 'upload_error' => \UPLOAD_ERR_INI_SIZE, 'max_bytes' => 1000],
 			'each rejection keeps its context, so the adapter can name the file'
 		);
 	});

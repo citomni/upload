@@ -21,15 +21,17 @@ use CitOmni\Upload\Exception\UploadConfigException;
 use CitOmni\Upload\Exception\UploadException;
 use CitOmni\Upload\Exception\UploadRejectedException;
 use CitOmni\Upload\Exception\UploadStorageException;
+use CitOmni\Upload\Util\ByteSize;
 use CitOmni\Upload\Util\MimeMap;
 use CitOmni\Upload\Util\OriginalName;
 use CitOmni\Upload\Util\StoragePath;
 
 /*
  * Isolated suite for the pure helpers: StoragePath (lexical rules, join,
- * variant derivation), OriginalName (client file name sanitization), and
- * MimeMap (aliases, curated and format-derived extensions, image-format
- * routing), plus the UploadRejection vocabulary and the exception hierarchy.
+ * variant derivation), OriginalName (client file name sanitization), MimeMap
+ * (aliases, curated and format-derived extensions, image-format routing), and
+ * ByteSize (sizes for end-user text), plus the UploadRejection vocabulary and
+ * the exception hierarchy.
  *
  * Usage:
  *   php tests/util/run.php
@@ -280,7 +282,58 @@ test('MimeMap::imageFormat() routes every ImageFormat type and nothing else', st
 });
 
 
-// -- 4. UploadRejection and the exceptions ----------------------------------------------
+// -- 4. ByteSize ------------------------------------------------------------------------
+
+test('ByteSize::format() writes a count below 1024 in bytes, and larger counts in the largest binary unit', static function (): void {
+	$sizes = [
+		0 => '0 B',
+		1 => '1 B',
+		1023 => '1023 B',
+		1024 => '1 KB',
+		1536 => '1,5 KB',
+		1024 ** 2 => '1 MB',
+		15 * 1024 ** 2 => '15 MB',
+		1024 ** 3 => '1 GB',
+		1024 ** 4 => '1 TB',
+		2048 * 1024 ** 4 => '2048 TB',
+	];
+
+	foreach ($sizes as $bytes => $expected) {
+		check(ByteSize::format($bytes, ',') === $expected, "format({$bytes}) is '{$expected}'");
+	}
+});
+
+test('ByteSize::format() rounds down to one decimal and leaves out a decimal of 0', static function (): void {
+	$sizes = [
+		600_000 => '585,9 KB',
+		1024 ** 2 - 1 => '1023,9 KB',
+		1024 ** 2 + 1 => '1 MB',
+		5_000_000 => '4,7 MB',
+		15_000_000 => '14,3 MB',
+		20_000_000 => '19 MB',
+		\PHP_INT_MAX => '8388607,9 TB',
+	];
+
+	foreach ($sizes as $bytes => $expected) {
+		check(ByteSize::format($bytes, ',') === $expected, "format({$bytes}) is '{$expected}', never above the count");
+	}
+});
+
+test('ByteSize::format() puts the given decimal separator between the whole number and the decimal', static function (): void {
+	check(ByteSize::format(1536 * 1024, '.') === '1.5 MB', 'the separator "." is used as given');
+	check(ByteSize::format(1536 * 1024, ' and ') === '1 and 5 MB', 'any non-empty separator is used as given');
+	check(ByteSize::format(2 * 1024 ** 2, '.') === '2 MB', 'a whole number gets no separator');
+});
+
+test('ByteSize::format() rejects a negative count and an empty separator', static function (): void {
+	expectThrows(\InvalidArgumentException::class, static fn() => ByteSize::format(-1, ','), 'a negative count');
+	expectThrows(\InvalidArgumentException::class, static fn() => ByteSize::format(\PHP_INT_MIN, ','), 'the smallest int');
+	expectThrows(\InvalidArgumentException::class, static fn() => ByteSize::format(1024, ''), 'an empty separator');
+	expectThrows(\InvalidArgumentException::class, static fn() => ByteSize::format(0, ''), 'an empty separator also for a count in bytes');
+});
+
+
+// -- 5. UploadRejection and the exceptions ----------------------------------------------
 
 test('UploadRejection has exactly the specified cases, i18n keys, and fallback messages', static function (): void {
 	$rejections = [

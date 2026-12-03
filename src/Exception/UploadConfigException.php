@@ -29,6 +29,8 @@ namespace CitOmni\Upload\Exception;
  *   5) Output specs or job options that citomni/image rejects; its
  *      \InvalidArgumentException is previous
  *   6) webPath() for a storage whose web_path is null or invalid
+ *   7) A locale.format.decimal_separator that is not one character, when a
+ *      rejection message names a limit
  *
  * Notes:
  * - Messages name the profile ("Upload profile 'avatar'" or "Inline upload
