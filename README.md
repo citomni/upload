@@ -68,9 +68,8 @@ application
 
 ## Requirements
 
-- PHP **8.5+**
-- `citomni/kernel` **^1.0.2.2** (the first release that merges `MAP_COMMON` and `CFG_COMMON`)
-- `citomni/image` **^1.0.0.4** (for `ImagePixelLimitException`), and with it `ext-gd`, `ext-zlib`, and optionally `ext-imagick` (see its [requirements](https://github.com/citomni/image#requirements))
+- PHP and `citomni/image`, in the versions that `composer.json` requires
+- `citomni/kernel`, `ext-gd`, and `ext-zlib`, which `citomni/image` requires, and optionally `ext-imagick` (see its [requirements](https://github.com/citomni/image#requirements))
 - PHP `ext-fileinfo` (content-type detection)
 - PHP `ext-mbstring` (file name sanitizing)
 - Optional: `citomni/infrastructure` for the `log` and `txt` services
@@ -1153,7 +1152,7 @@ A suite reports every case as `PASS <case>` on stdout, `FAIL <case> - <reason>` 
 | `read-path` | `variantPath()`, `absolutePath()`, `webPath()`, and proof that they do no IO |
 | `http-upload` | End to end through PHP's built-in web server: `$_FILES` shapes, `storeUpload()` with real uploads and error codes, image uploads, `checkUpload()` without writes, and `storeUploads()` batches with partial acceptance and compensation |
 
-The suites require PHP 8.5, `ext-fileinfo`, and `ext-mbstring`, and the image cases require `ext-gd`. Every unsuppressed diagnostic fails the case, including deprecations and `#[\NoDiscard]` warnings. Failures are forced through the filesystem or through stream wrappers in `tests/Support/`; the production code has no test seams. The package has no database suites and no multi-process cases, so neither `CITOMNI_TEST_PASSWORD` nor `CITOMNI_TEST_PARALLEL` changes a run.
+The suites require the PHP version and the extensions of `composer.json`, and the image cases require `ext-gd`. Every unsuppressed diagnostic fails the case, including deprecations and `#[\NoDiscard]` warnings. Failures are forced through the filesystem or through stream wrappers in `tests/Support/`; the production code has no test seams. The package has no database suites and no multi-process cases, so neither `CITOMNI_TEST_PASSWORD` nor `CITOMNI_TEST_PARALLEL` changes a run.
 
 Cases the platform cannot run report `SKIP` instead of failing:
 
