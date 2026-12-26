@@ -22,8 +22,8 @@ use CitOmni\Upload\Enum\UploadRejection;
 use CitOmni\Upload\Exception\UploadRejectedException;
 use CitOmni\Upload\Service\Upload;
 use CitOmni\Upload\Tests\Support\Fixtures;
+use CitOmni\Upload\Tests\Support\Kernel\App;
 use CitOmni\Upload\Tests\Support\RecordingTxt;
-use CitOmni\Upload\Tests\Support\TestApp;
 use CitOmni\Upload\Util\MimeMap;
 
 /*
@@ -76,7 +76,7 @@ $setup = static function (array $services = []) use ($dir): array {
 	\mkdir($root);
 	$app = testApp(
 		testCfg(ImageRegistry::CFG_COMMON, ['image' => ['max_pixels' => 25_000_000], 'upload' => ['storages' => ['files' => ['root' => $root, 'web_path' => null]]]]),
-		$services + ['image' => static fn(TestApp $app): Image => new Image($app)]
+		$services + ['image' => static fn(App $app): Image => new Image($app)]
 	);
 
 	return [new Upload($app), $root, $app->image];

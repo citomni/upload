@@ -76,7 +76,7 @@ $source = static function (string $name, string $bytes) use ($sources): string {
 /**
  * Create a fresh storage root and an Upload service whose "files" storage points at it.
  *
- * @return array{0: Upload, 1: string, 2: \CitOmni\Upload\Tests\Support\TestApp}
+ * @return array{0: Upload, 1: string, 2: \CitOmni\Upload\Tests\Support\Kernel\App}
  */
 $setup = static function (array $upload = [], array $services = []) use ($dir): array {
 	$root = $dir . '/root-' . \bin2hex(\random_bytes(4));
@@ -277,7 +277,7 @@ test('a custom storage with a missing, non-string, or absent root is a configura
 test('the verified root is memoized per storage, and a fresh service checks the swapped root', static function () use ($setup, $dir, $text, $textProfile): void {
 	[$upload, $root, $app] = $setup();
 	check(\is_file($root . '/' . $upload->storeLocal($text, $textProfile)['path']), 'the first store verifies the root');
-	$app->cfg = testCfg(['upload' => ['storages' => ['files' => ['root' => $dir . '/nowhere', 'web_path' => null]]]]);
+	$app->replaceCfg(testCfg(['upload' => ['storages' => ['files' => ['root' => $dir . '/nowhere', 'web_path' => null]]]]));
 	check(\is_file($root . '/' . $upload->storeLocal($text, $textProfile)['path']), 'the verified root is memoized per storage: the same service keeps using it');
 	expectThrows(UploadConfigException::class, static fn() => (new Upload($app))->storeLocal($text, $textProfile), 'a fresh service checks the swapped root');
 });

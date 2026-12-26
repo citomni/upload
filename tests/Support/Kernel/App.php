@@ -13,17 +13,22 @@ declare(strict_types=1);
  * please see the LICENSE file distributed with this source code.
  */
 
-namespace CitOmni\Upload\Tests\Support;
+namespace CitOmni\Upload\Tests\Support\Kernel;
 
 use CitOmni\Kernel\Cfg;
 
 /**
- * Minimal App double for Upload tests.
+ * Test double for CitOmni\Kernel\App with the cfg and the services of a case.
+ *
+ * The kernel's own App needs a config directory and the Registry of a mode
+ * package, and takes services only as definitions.
+ *
+ * Rules:
+ * - Behave like the kernel App wherever code under test can tell; a difference
+ *   makes a suite pass for code that fails in an app.
  *
  * Behavior:
- * - cfg is a real kernel Cfg, so array access such as
- *   $app->cfg->upload->profiles[$name] behaves as in App. The property is
- *   public and can be swapped to observe memoization.
+ * - cfg is a real kernel Cfg, which only replaceCfg() changes.
  * - Services resolve lazily through __get(). A \Closure entry is a factory,
  *   invoked with the app on first resolution like App's lazy services, so a
  *   real service such as citomni/image's Image can be built. A factory that
@@ -35,10 +40,10 @@ use CitOmni\Kernel\Cfg;
  * Notes:
  * - An unknown id throws \RuntimeException, like App::__get().
  */
-final class TestApp {
+final class App {
 
-	/** Real kernel configuration wrapper. */
-	public Cfg $cfg;
+	/** Real kernel configuration wrapper. As in the kernel, a write from outside the class throws. */
+	public private(set) Cfg $cfg;
 
 	/** @var list<string> Resolved service ids, in order. */
 	public array $touched = [];
@@ -56,6 +61,19 @@ final class TestApp {
 	public function __construct(Cfg $cfg, array $services) {
 		$this->cfg = $cfg;
 		$this->services = $services;
+	}
+
+
+	/**
+	 * Replace the configuration, so a case can observe what a service has memoized.
+	 *
+	 * The kernel's App keeps one Cfg for its lifetime.
+	 *
+	 * @param Cfg $cfg New configuration.
+	 * @return void
+	 */
+	public function replaceCfg(Cfg $cfg): void {
+		$this->cfg = $cfg;
 	}
 
 

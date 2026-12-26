@@ -22,12 +22,11 @@ declare(strict_types=1);
  * instead of a Composer bootstrap. Every suite runs in its own process.
  *
  * Provides:
- * - A minimal BaseService double, defined before the kernel's BaseService can
- *   be autoloaded, because the real one requires a full App, and an App needs
- *   citomni/http or citomni/cli.
  * - One PSR-4 autoloader: Upload's src/ and tests/, plus citomni/kernel and
  *   citomni/image from the directory in CITOMNI_TEST_VENDOR, which holds
  *   packages as <vendor>/<name> like an app's vendor/.
+ * - A double of the kernel's App under the kernel's class name, the only kernel
+ *   class with a double.
  * - CITOMNI_APP_PATH, pointing at a directory that never exists, so the
  *   baseline storages of Registry::CFG_COMMON are unprovisioned.
  * - The case runner: test() runs one named case and reports PASS, FAIL, or
@@ -42,42 +41,13 @@ declare(strict_types=1);
  *   first use and removed at shutdown. Nothing else is ever removed.
  */
 
-namespace CitOmni\Kernel\Service {
-
-	if (!\class_exists(BaseService::class, false)) {
-
-		abstract class BaseService {
-
-			protected object $app;
-
-			/** @var array<string,mixed> */
-			protected array $options;
-
-			/**
-			 * Create a minimal service test double without a full App.
-			 *
-			 * @param object $app Test application.
-			 * @param array<string,mixed> $options Service options.
-			 */
-			public function __construct(object $app, array $options = []) {
-				$this->app = $app;
-				$this->options = $options;
-				$this->init();
-			}
-
-			protected function init(): void {
-			}
-		}
-	}
-}
-
 namespace {
 
 	use CitOmni\Kernel\Arr;
 	use CitOmni\Kernel\Cfg;
 	use CitOmni\Upload\Boot\Registry;
+	use CitOmni\Upload\Tests\Support\Kernel\App;
 	use CitOmni\Upload\Tests\Support\RecordingLog;
-	use CitOmni\Upload\Tests\Support\TestApp;
 
 
 	/** A failed check: the case fails with the check's message. */
@@ -134,6 +104,10 @@ namespace {
 	});
 
 	unset($uploadTestExtension, $uploadTestVendor, $uploadTestPackages);
+
+	// The double of App takes the kernel's class name, so the type declarations of the real
+	// base classes accept it. The alias must exist before anything loads the kernel's App.
+	\class_alias(App::class, 'CitOmni\\Kernel\\App');
 
 	// The run directory of this suite; the suite is the directory of the script PHP started.
 	\define('UPLOAD_TEST_RUN_DIR', \sys_get_temp_dir() . '/citomni_upload_' . \basename(\dirname(\get_included_files()[0])) . '_test_' . \bin2hex(\random_bytes(6)));
@@ -389,18 +363,15 @@ namespace {
 
 
 	/**
-	 * Build a Cfg the way App merges it: the shipped baseline, then each layer, last wins.
-	 *
-	 * Arr::normalizeConfig() is deliberately not applied, so enum cases reach
-	 * Upload unchanged regardless of the sibling kernel's version.
+	 * Build a Cfg the way App builds it: the shipped baseline, then each layer, last wins.
 	 *
 	 * @param array<string, mixed> ...$layers Overlays merged in order onto Registry::CFG_COMMON.
 	 */
 	function testCfg(array ...$layers): Cfg {
-		$data = Registry::CFG_COMMON;
+		$data = Arr::normalizeConfig(Registry::CFG_COMMON);
 
 		foreach ($layers as $layer) {
-			$data = Arr::mergeAssocLastWins($data, $layer);
+			$data = Arr::mergeAssocLastWins($data, Arr::normalizeConfig($layer));
 		}
 
 		return new Cfg($data);
@@ -416,7 +387,7 @@ namespace {
 	 *
 	 * @param array<string, object|null> $services Service id => instance, \Closure factory, or null.
 	 */
-	function testApp(?Cfg $cfg = null, array $services = []): TestApp {
+	function testApp(?Cfg $cfg = null, array $services = []): App {
 		$services += [
 			'log' => new RecordingLog(),
 			'image' => static function (): never {
@@ -427,7 +398,7 @@ namespace {
 			},
 		];
 
-		return new TestApp($cfg ?? testCfg(), \array_filter($services, static fn(?object $service): bool => $service !== null));
+		return new App($cfg ?? testCfg(), \array_filter($services, static fn(?object $service): bool => $service !== null));
 	}
 
 

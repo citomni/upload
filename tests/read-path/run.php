@@ -212,7 +212,7 @@ test('webPath() rejects an undefined storage and invalid paths', static function
 /**
  * Upload over a recording MemoryStorage root ("files") and a root that does not exist ("absent").
  *
- * @return array{0: Upload, 1: string, 2: \CitOmni\Upload\Tests\Support\TestApp} Upload, recording root URL, app.
+ * @return array{0: Upload, 1: string, 2: \CitOmni\Upload\Tests\Support\Kernel\App} Upload, recording root URL, app.
  */
 $recorded = static function () use ($dir): array {
 	MemoryStorage::reset();

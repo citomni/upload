@@ -20,9 +20,9 @@ use CitOmni\Image\Exception\ImageCapabilityException;
 use CitOmni\Image\Service\Image;
 use CitOmni\Upload\Exception\UploadRejectedException;
 use CitOmni\Upload\Service\Upload;
+use CitOmni\Upload\Tests\Support\Kernel\App;
 use CitOmni\Upload\Tests\Support\RecordingLog;
 use CitOmni\Upload\Tests\Support\ScriptedImage;
-use CitOmni\Upload\Tests\Support\TestApp;
 use CitOmni\Upload\Util\UploadedFiles;
 
 /*
@@ -132,7 +132,7 @@ try {
 
 		$services = ['log' => $log] + match ($spec['image'] ?? null) {
 			'scripted' => ['image' => $scripted],
-			'real' => ['image' => static fn(TestApp $app): Image => new Image($app)],
+			'real' => ['image' => static fn(App $app): Image => new Image($app)],
 			default => [],
 		};
 		$app = testApp(testCfg(ImageRegistry::CFG_COMMON, ['upload' => ['storages' => ['files' => ['root' => $spec['root'], 'web_path' => null]]] + ($spec['upload'] ?? [])]), $services);

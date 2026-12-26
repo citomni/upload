@@ -353,7 +353,7 @@ test('a named profile is memoized per name, and a fresh service reads the swappe
 	$upload = new Upload($app);
 	check($upload->storeLocal($text, 'memo')['mime'] === 'text/plain', 'the named profile accepts text');
 
-	$app->cfg = testCfg($storages, ['upload' => ['profiles' => ['memo' => ['accept' => ['application/pdf']] + $base]]]);
+	$app->replaceCfg(testCfg($storages, ['upload' => ['profiles' => ['memo' => ['accept' => ['application/pdf']] + $base]]]));
 	check($upload->storeLocal($text, 'memo')['mime'] === 'text/plain', 'a named profile is memoized per name: the swapped cfg is not read again');
 
 	$e = expectThrows(UploadRejectedException::class, static fn() => (new Upload($app))->storeLocal($text, 'memo'), 'a fresh service reads the swapped cfg');
@@ -364,7 +364,7 @@ test('a named profile that fails validation is not memoized', static function ()
 	$app = testApp(testCfg($storages, ['upload' => ['profiles' => ['later' => ['accept' => []] + $base]]]));
 	$upload = new Upload($app);
 	expectThrows(UploadConfigException::class, static fn() => $upload->storeLocal($text, 'later'), 'the invalid named profile is rejected');
-	$app->cfg = testCfg($storages, ['upload' => ['profiles' => ['later' => $base]]]);
+	$app->replaceCfg(testCfg($storages, ['upload' => ['profiles' => ['later' => $base]]]));
 	check($upload->storeLocal($text, 'later')['mime'] === 'text/plain', 'a failed normalization is not memoized');
 });
 

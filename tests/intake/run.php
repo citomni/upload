@@ -110,7 +110,7 @@ $dir = tempDir();
 /**
  * Create a fresh storage root and an Upload service with the storages "files" (that root) and "gone" (a missing root).
  *
- * @return array{0: Upload, 1: string, 2: \CitOmni\Upload\Tests\Support\TestApp}
+ * @return array{0: Upload, 1: string, 2: \CitOmni\Upload\Tests\Support\Kernel\App}
  */
 $setup = static function (array $upload = [], array $services = []) use ($dir): array {
 	$root = $dir . '/root-' . \bin2hex(\random_bytes(4));

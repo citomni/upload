@@ -1127,6 +1127,8 @@ The tests are standalone suites in plain PHP, one per area, each run in its own 
     └── image/
 ```
 
+The suites run on the real classes of citomni/kernel. Only its `App` has a double, `tests/Support/Kernel/App.php`, because the real one needs a config directory and the Registry of a mode package.
+
 A suite whose packages are not there prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`. In an app that installs the package, `php tests/run.php citomni/upload` in the app root runs the suites with the app's packages, as [citomni/demo-app](https://github.com/citomni/demo-app/blob/main/tests/README.md) describes. `tests/` is excluded from the Composer dist archive, so the suites need a source checkout.
 
 Run every suite with:

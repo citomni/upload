@@ -12,7 +12,7 @@ Expected: `25 passed, 0 failed`
 
 ## How it works
 
-Profiles are exercised through `storeLocal()` with a text source. Text takes the plain path in every valid profile, so the image service, a double that throws when it is resolved, is never involved. Configuration is the shipped `Registry::CFG_COMMON` plus per-case layers, merged with the kernel's `Arr::mergeAssocLastWins()` as App merges it. Files are written below the suite's run directory, which is removed afterwards.
+Profiles are exercised through `storeLocal()` with a text source. Text takes the plain path in every valid profile, so the image service, a double that throws when it is resolved, is never involved. Configuration is the shipped `Registry::CFG_COMMON` plus per-case layers, normalized and merged with the kernel's `Arr` as App does it. Files are written below the suite's run directory, which is removed afterwards.
 
 ## Cases
 
