@@ -31,6 +31,9 @@ return [
 	// An image with too many pixels, with its size and the limit in megapixels.
 	'too_many_pixels' => 'Billedet har for mange pixels (%WIDTH% x %HEIGHT%, højst %LIMIT% megapixels).',
 
+	// The same for a limit that would read 0 megapixels, with the limit in pixels.
+	'too_many_pixels_small_limit' => 'Billedet har for mange pixels (%WIDTH% x %HEIGHT%, højst %LIMIT% pixels).',
+
 	// A message about one file after the client's name of the file.
 	'message_with_name' => '»%NAME%«: %MESSAGE%',
 

@@ -152,6 +152,9 @@ class Upload extends BaseService {
 	// English text of the language key too_many_pixels; %WIDTH% and %HEIGHT% are the size in pixels, %LIMIT% is the limit in megapixels.
 	private const string TOO_MANY_PIXELS = 'The image has too many pixels (%WIDTH% x %HEIGHT%, at most %LIMIT% megapixels).';
 
+	// English text of the language key too_many_pixels_small_limit; as TOO_MANY_PIXELS, but %LIMIT% is the limit in pixels.
+	private const string TOO_MANY_PIXELS_SMALL_LIMIT = 'The image has too many pixels (%WIDTH% x %HEIGHT%, at most %LIMIT% pixels).';
+
 	// English text of the language key message_with_name; %NAME% is a client file name, %MESSAGE% the text about the file.
 	private const string MESSAGE_WITH_NAME = '"%NAME%": %MESSAGE%';
 
@@ -484,10 +487,11 @@ class Upload extends BaseService {
 	 * - A TooLarge exception whose context holds max_bytes gets the text of the
 	 *   key too_large_with_limit, with the limit written by ByteSize::format() as
 	 *   %LIMIT%.
-	 * - An InvalidImage exception whose context holds width, height, and a
-	 *   max_pixels of at least a tenth of a megapixel gets the text of the key
-	 *   too_many_pixels, with the size as %WIDTH% and %HEIGHT% and the limit
-	 *   written by Megapixels::format() as %LIMIT%.
+	 * - An InvalidImage exception whose context holds width, height, and
+	 *   max_pixels gets the text of the key too_many_pixels, with the size as
+	 *   %WIDTH% and %HEIGHT% and the limit written by Megapixels::format() as
+	 *   %LIMIT%. A limit below a tenth of a megapixel gets the key
+	 *   too_many_pixels_small_limit, with the limit in pixels.
 	 * - Every other rejection, and every reason form, gets the text of its reason
 	 *   value as key.
 	 * - The decimal separator of a limit is cfg locale.format.decimal_separator, or
@@ -507,7 +511,7 @@ class Upload extends BaseService {
 	 *
 	 * @param UploadRejectedException|UploadRejection $rejection Rejection, or its reason.
 	 * @return string Translated text, or the English text.
-	 * @throws UploadConfigException When the limit is named and cfg locale.format.decimal_separator is not one character.
+	 * @throws UploadConfigException When ByteSize or Megapixels writes the limit and cfg locale.format.decimal_separator is not one character.
 	 * @see \CitOmni\Upload\Util\ByteSize::format() How the limit of a file is written.
 	 * @see \CitOmni\Upload\Util\Megapixels::format() How the limit of an image is written.
 	 */
@@ -524,9 +528,13 @@ class Upload extends BaseService {
 		$height = $context['height'] ?? null;
 		$maxPixels = $context['max_pixels'] ?? null;
 
-		// Below TENTH the text would say "at most 0 megapixels".
-		if ($reason === UploadRejection::InvalidImage && \is_int($width) && \is_int($height) && \is_int($maxPixels) && $maxPixels >= Megapixels::TENTH) {
-			return $this->text('too_many_pixels', self::TOO_MANY_PIXELS, ['width' => (string)$width, 'height' => (string)$height, 'limit' => Megapixels::format($maxPixels, $this->decimalSeparator())]);
+		if ($reason === UploadRejection::InvalidImage && \is_int($width) && \is_int($height) && \is_int($maxPixels) && $maxPixels > 0) {
+			$size = ['width' => (string)$width, 'height' => (string)$height];
+
+			// Below TENTH the text would say "at most 0 megapixels".
+			return $maxPixels < Megapixels::TENTH
+				? $this->text('too_many_pixels_small_limit', self::TOO_MANY_PIXELS_SMALL_LIMIT, $size + ['limit' => (string)$maxPixels])
+				: $this->text('too_many_pixels', self::TOO_MANY_PIXELS, $size + ['limit' => Megapixels::format($maxPixels, $this->decimalSeparator())]);
 		}
 
 		return $this->text($reason->value, $reason->fallbackMessage());
@@ -549,7 +557,7 @@ class Upload extends BaseService {
 	 *
 	 * @param UploadRejectedException $rejection Rejection from a store or check method.
 	 * @return string Name and text, or the text alone.
-	 * @throws UploadConfigException When the limit is named and cfg locale.format.decimal_separator is not one character.
+	 * @throws UploadConfigException When ByteSize or Megapixels writes the limit and cfg locale.format.decimal_separator is not one character.
 	 * @see \CitOmni\Upload\Service\Upload::rejectionMessage() How the text is chosen.
 	 * @see \CitOmni\Upload\Service\Upload::messageWithName() How the name is put in front of it.
 	 */

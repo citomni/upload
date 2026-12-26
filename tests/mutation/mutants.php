@@ -595,12 +595,12 @@ return [
 
 	[
 		'id' => 'intake-21',
-		'label' => 'a pixel limit that reads 0 is named',
+		'label' => 'a pixel limit that reads 0 is named in megapixels',
 		'file' => 'src/Service/Upload.php',
 		'edits' => [
 			[
-				"\$maxPixels >= Megapixels::TENTH) {",
-				"\$maxPixels > 0) {",
+				"return \$maxPixels < Megapixels::TENTH",
+				"return false",
 			],
 		],
 		'tests' => ['intake'],
@@ -617,6 +617,19 @@ return [
 			],
 		],
 		'tests' => ['util'],
+	],
+
+	[
+		'id' => 'intake-23',
+		'label' => 'a pixel limit of 0 is named',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"\\is_int(\$maxPixels) && \$maxPixels > 0) {",
+				"\\is_int(\$maxPixels)) {",
+			],
+		],
+		'tests' => ['intake'],
 	],
 
 	// -- Batches: storeUploads() and cleanupStored() ----------------------------------

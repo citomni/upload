@@ -67,15 +67,15 @@ $dir = tempDir();
 /**
  * Create a fresh storage root and an Upload service with the real citomni/image service.
  *
- * image.max_pixels is set here, because a case expects a text that names it.
+ * image.max_pixels is set here, because cases expect a text that names it.
  *
  * @return array{0: Upload, 1: string, 2: Image}
  */
-$setup = static function (array $services = []) use ($dir): array {
+$setup = static function (array $services = [], int $maxPixels = 25_000_000) use ($dir): array {
 	$root = $dir . '/root-' . \bin2hex(\random_bytes(4));
 	\mkdir($root);
 	$app = testApp(
-		testCfg(ImageRegistry::CFG_COMMON, ['image' => ['max_pixels' => 25_000_000], 'upload' => ['storages' => ['files' => ['root' => $root, 'web_path' => null]]]]),
+		testCfg(ImageRegistry::CFG_COMMON, ['image' => ['max_pixels' => $maxPixels], 'upload' => ['storages' => ['files' => ['root' => $root, 'web_path' => null]]]]),
 		$services + ['image' => static fn(App $app): Image => new Image($app)]
 	);
 
@@ -178,6 +178,15 @@ test('an image with too many pixels is refused with its size as displayed and th
 	}
 
 	check(filesUnder($root) === [], 'nothing is written');
+});
+
+test('a limit below a tenth of a megapixel is named in pixels in the shipped text', static function () use ($setup, $file, $avatar): void {
+	$txt = new RecordingTxt();
+	$txt->texts = require \dirname(__DIR__, 2) . '/language/da/upload.php';
+	[$upload] = $setup(['txt' => $txt], 90_000);
+
+	$e = expectThrows(UploadRejectedException::class, static fn() => $upload->storeLocal($file('photo.jpg', Fixtures::header(ImageFormat::Jpeg, 400, 300)), $avatar), 'an image of 400 x 300 pixels');
+	check($upload->rejectionMessageWithName($e) === '»photo.jpg«: Billedet har for mange pixels (400 x 300, højst 90000 pixels).', 'the text names the size and image.max_pixels');
 });
 
 test('a truncated and an animated image keep the text of InvalidImage', static function () use ($setup, $file, $accept, $avatar): void {
