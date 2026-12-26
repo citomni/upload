@@ -18,6 +18,7 @@ namespace CitOmni\Upload\Tests\ImagePath;
 use CitOmni\Image\Enum\ImageFormat;
 use CitOmni\Image\Exception\ImageCapabilityException;
 use CitOmni\Image\Exception\ImageInputException;
+use CitOmni\Image\Exception\ImagePixelLimitException;
 use CitOmni\Image\Exception\ImageTargetExistsException;
 use CitOmni\Image\Exception\ImageWriteException;
 use CitOmni\Image\Service\Image;
@@ -340,10 +341,23 @@ test('C1: inspect() rejects the content: InvalidImage, save() is not called, not
 
 test('C3: save() rejects the content: InvalidImage, and the original is not written', static function () use ($setup, $jpeg, $archive): void {
 	[$upload, $root, $image] = $setup();
-	$thrown = new ImageInputException('Image exceeds image.max_pixels.');
+	$thrown = new ImageInputException('Image data is truncated.');
 	$image->onSave = static fn(): never => throw $thrown;
 	$e = expectThrows(UploadRejectedException::class, static fn() => $upload->storeLocal($jpeg, $archive), 'C3: save() rejects the content');
 	check($e->reason === UploadRejection::InvalidImage && $e->getPrevious() === $thrown && filesUnder($root) === [], 'C3: InvalidImage, and the original is not written');
+	check($e->context === ['original_name' => 'photo.jpg', 'size' => \strlen(Fixtures::jpeg()), 'mime' => 'image/jpeg'], 'C3: the context holds no size in pixels and no limit');
+});
+
+test('C3: save() rejects an image with too many pixels: InvalidImage with its size and the limit, and the original is not written', static function () use ($setup, $jpeg, $archive): void {
+	[$upload, $root, $image] = $setup();
+	$thrown = new ImagePixelLimitException('Image image is 7952x4472; image.max_pixels allows 25000000 pixels.', 4472, 7952, 25_000_000);
+	$image->onSave = static fn(): never => throw $thrown;
+	$e = expectThrows(UploadRejectedException::class, static fn() => $upload->storeLocal($jpeg, $archive), 'C3: save() rejects an image with too many pixels');
+	check($e->reason === UploadRejection::InvalidImage && $e->getPrevious() === $thrown && filesUnder($root) === [], 'C3: too many pixels are InvalidImage as well, and the original is not written');
+	check(
+		$e->context === ['original_name' => 'photo.jpg', 'size' => \strlen(Fixtures::jpeg()), 'mime' => 'image/jpeg', 'width' => 4472, 'height' => 7952, 'max_pixels' => 25_000_000],
+		'C3: the context adds width, height, and max_pixels from the image exception'
+	);
 });
 
 test('C4: capability and runtime failures from save() propagate unchanged, and nothing is written', static function () use ($setup, $jpeg, $archive): void {

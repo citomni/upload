@@ -1,12 +1,12 @@
 # Util suite
 
-Isolated checks for the pure helpers `StoragePath`, `OriginalName`, `MimeMap`, and `ByteSize`, the `UploadRejection` vocabulary, and the exception hierarchy. No Composer, no database, and no files written. citomni/image loads from `CITOMNI_TEST_VENDOR`; without it, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
+Isolated checks for the pure helpers `StoragePath`, `OriginalName`, `MimeMap`, `ByteSize`, and `Megapixels`, the `UploadRejection` vocabulary, and the exception hierarchy. No Composer, no database, and no files written. citomni/image loads from `CITOMNI_TEST_VENDOR`; without it, the suite prints one `SKIP` line and ends with `0 passed, 0 failed, 1 skipped`.
 
 ```
 php tests/util/run.php
 ```
 
-Expected: `25 passed, 0 failed`
+Expected: `28 passed, 0 failed`
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a case fails.
 
@@ -34,6 +34,11 @@ Expected: `25 passed, 0 failed`
 
 - Writes a count below 1024 in bytes, and larger counts in the largest unit of KB, MB, GB, and TB that holds at least one, with 1024 bytes to the KB.
 - Rounds down to one decimal and leaves out a decimal of 0, so a size is never written above its count, up to `PHP_INT_MAX`.
+- Puts the given separator between the whole number and the decimal, and rejects a negative count and an empty separator.
+
+`Megapixels::format()`:
+
+- Writes a count in megapixels of 1,000,000 pixels, rounded down to one decimal and without a decimal of 0, up to `PHP_INT_MAX`; `TENTH` is the smallest count that is not written as 0.
 - Puts the given separator between the whole number and the decimal, and rejects a negative count and an empty separator.
 
 Rejections and exceptions:

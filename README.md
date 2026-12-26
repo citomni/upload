@@ -70,7 +70,7 @@ application
 
 - PHP **8.5+**
 - `citomni/kernel` **^1.0.2.2** (the first release that merges `MAP_COMMON` and `CFG_COMMON`)
-- `citomni/image` **^1.0**, and with it `ext-gd`, `ext-zlib`, and optionally `ext-imagick` (see its [requirements](https://github.com/citomni/image#requirements))
+- `citomni/image` **^1.0.0.4** (for `ImagePixelLimitException`), and with it `ext-gd`, `ext-zlib`, and optionally `ext-imagick` (see its [requirements](https://github.com/citomni/image#requirements))
 - PHP `ext-fileinfo` (content-type detection)
 - PHP `ext-mbstring` (file name sanitizing)
 - Optional: `citomni/infrastructure` for the `log` and `txt` services
@@ -374,6 +374,7 @@ MimeMap::canonical(string $mime): string
 MimeMap::extension(string $canonicalMime): string
 MimeMap::imageFormat(string $canonicalMime): ?ImageFormat
 ByteSize::format(int $bytes, string $decimalSeparator): string
+Megapixels::format(int $pixels, string $decimalSeparator): string
 ```
 
 - `storeUpload()`, `storeUploads()`, and `storeLocal()` carry `#[\NoDiscard]`, because a stored file whose path is never persisted is an orphan. `checkUpload()` stores nothing and carries no attribute. Neither do `delete*()` and `cleanup*()`; callers deliberately ignore cleanup results.
@@ -479,7 +480,8 @@ Returns end-user text for a rejection. It takes the exception or its reason. The
 - With the `txt` service registered, it returns `$this->app->txt->get($reason->value, 'upload', 'citomni/upload', $reason->fallbackMessage())`. Without it, it returns the English fallback.
 - A file that is too large gets its limit when the rejection knows it: a `TooLarge` exception whose `context` holds `max_bytes` gets the key `too_large_with_limit` instead, with the limit as `%LIMIT%`, such as `Filen er for stor (maks. 15 MB).` The reason form and `UPLOAD_ERR_FORM_SIZE` name no limit; see [Rejections](#rejections).
 - The limit is written by `ByteSize::format()`: binary units (1 KB is 1024 bytes), at most one decimal, rounded down so the text never names more than the limit, and no decimal when it is 0. A profile limit of `15 * 1024 * 1024` reads `15 MB`; `15_000_000` reads `14,3 MB`. The decimal separator is cfg `locale.format.decimal_separator`, the number format of citomni/infrastructure, or `.` when the app has no such key. A value that is not a string of one character throws `UploadConfigException` when a limit is written.
-- The package ships `language/en/upload.php` and `language/da/upload.php` with one key per `UploadRejection` value, then `too_large_with_limit` and `message_with_name`; the English file equals the fallback texts. Txt reads them from the application's `vendor/citomni/upload/language/{locale.language}/upload.php`, so `locale.language` must be a bare language code such as `'da'`. A value such as `'da_DK'` has no fallback to `'da'`: the result is the English text, and Txt logs the missing file.
+- An image with too many pixels gets its size and the limit: an `InvalidImage` exception whose `context` holds `width`, `height`, and `max_pixels` gets the key `too_many_pixels` instead, with the three as `%WIDTH%`, `%HEIGHT%`, and `%LIMIT%`, such as `Billedet har for mange pixels (4472 x 7952, højst 25 megapixels).` The limit is written by `Megapixels::format()`: 1 megapixel is 1,000,000 pixels, and the decimals, the rounding, and the decimal separator are those of a size in bytes. A limit below 100,000 pixels would read 0, so such a rejection keeps the text of `InvalidImage`, as every other cause of that reason does.
+- The package ships `language/en/upload.php` and `language/da/upload.php` with one key per `UploadRejection` value, then `too_large_with_limit`, `too_many_pixels`, and `message_with_name`; the English file equals the fallback texts. Txt reads them from the application's `vendor/citomni/upload/language/{locale.language}/upload.php`, so `locale.language` must be a bare language code such as `'da'`. A value such as `'da_DK'` has no fallback to `'da'`: the result is the English text, and Txt logs the missing file.
 - Applications cannot override the package's texts through Txt. An application that wants its own texts maps `$e->reason` in its adapter.
 - Txt configuration errors, such as a missing `locale.language`, propagate unchanged. No other Upload method resolves `txt`, except `messageWithName()`, and `rejectionMessageWithName()` through both.
 
@@ -586,11 +588,13 @@ The reasons are cases of `CitOmni\Upload\Enum\UploadRejection`:
 | `Empty` | `empty` | The file has 0 bytes | `original_name`, `size` (`0`) |
 | `TypeNotAllowed` | `type_not_allowed` | The detected type is not accepted, or `finfo` and `citomni/image` disagree | `original_name`, `size`, `mime`; on disagreement also `image_mime` |
 | `InvalidImage` | `invalid_image` | `citomni/image` rejects the content (`ImageInputException`) | `original_name`, `size`, `mime`; the image exception is `previous` |
+| `InvalidImage` | `invalid_image` | The image has more pixels than `image.max_pixels` (`ImagePixelLimitException`) | `original_name`, `size`, `mime`, `width`, `height`, `max_pixels`; the image exception is `previous` |
 
 - `upload_error` holds the `UPLOAD_ERR_*` code, so `INI_SIZE` and `FORM_SIZE` can be told apart.
 - `max_bytes` is the limit the user meets, in bytes. For a measured size it is the profile's `max_bytes`. For `INI_SIZE` it is the smaller of the profile's `max_bytes` and PHP's `upload_max_filesize`, or `upload_max_filesize` alone when the profile has no limit. `FORM_SIZE` carries none: the `MAX_FILE_SIZE` field behind it is a value the client sends.
+- `width` and `height` are the size of the image as displayed, and `max_pixels` is the limit that it exceeds, all in pixels. They concern the uploaded image only: an overlay or an output of the profile above `image.max_pixels` is `InvalidImage` without them.
 - The values are stable i18n keys and are never renamed. `fallbackMessage()` returns the English text.
-- `InvalidImage` covers several causes (corrupt, truncated, or unrecognized content, too many pixels, multiple frames, mismatching geometry or ICC profile), because `citomni/image` reports no machine-readable reason, and Upload does not parse exception messages.
+- `InvalidImage` covers several causes (corrupt, truncated, or unrecognized content, too many pixels, multiple frames, mismatching geometry or ICC profile). Only too many pixels can be told apart, by `max_pixels` in the `context`: `citomni/image` reports no machine-readable reason for the others, and Upload does not parse exception messages.
 
 ### PHP upload error codes
 
@@ -608,7 +612,7 @@ Only the calls to `inspect()` and `save()` are wrapped, only these types are tra
 
 | From `citomni/image` | In Upload |
 |---|---|
-| `ImageInputException` | `UploadRejectedException` with the reason `InvalidImage`. No target was touched. |
+| `ImageInputException`, including `ImagePixelLimitException` | `UploadRejectedException` with the reason `InvalidImage`; `ImagePixelLimitException` adds the size and the limit to its `context`. No target was touched. |
 | `ImageWriteException`, including `ImageTargetExistsException` | `UploadStorageException`. The outputs `committed()` lists are removed first. An occupied target is never Upload's and is never touched. |
 | `\InvalidArgumentException` from `save()` | `UploadConfigException` naming the profile. Upload passes only the profile's specs and options and paths it built itself, so the cause is the profile. |
 | `ImageCapabilityException` and anything else | Propagates unchanged. |
@@ -1020,7 +1024,7 @@ Inherited from `citomni/image` and not retested here: metadata stripping (EXIF, 
 - [ ] The web server is configured for the public storage; see [Web server configuration](#web-server-configuration-for-public-storage).
 - [ ] For every image profile, `$this->app->image->capabilities()` reports a decoder for each accepted image type and an encoder for each output format. Otherwise such uploads end in `ImageCapabilityException`, a server error.
 - [ ] **Color management.** If the application accepts ICC-profiled images in color spaces other than sRGB (Display P3, Adobe RGB, CMYK), the deployment either has verified color management (`capabilities()['color_management'] !== null`, in practice Imagick with LittleCMS) or deliberately sets `image.color` to `'ignore'`. Otherwise such sources end in `ImageCapabilityException`. Both belong to the `citomni/image` setup; see its [color management](https://github.com/citomni/image#color-management).
-- [ ] **Pixel budget.** `image.max_pixels` (default 25 MP, about 100 MB of raw pixel data alone) is a deployment decision based on realistic source sizes and PHP's `memory_limit`. Sources above it, for example from 48, 50, 100, or 200 MP camera modes, are rejected as `InvalidImage`. Do not raise the limit merely to accept everything.
+- [ ] **Pixel budget.** `image.max_pixels` (default 25 MP, about 100 MB of raw pixel data alone) is a deployment decision based on realistic source sizes and PHP's `memory_limit`. Sources above it, for example from 48, 50, 100, or 200 MP camera modes, are rejected as `InvalidImage` with a message that names their size and the limit. Do not raise the limit merely to accept everything.
 - [ ] **Mounts.** When a storage mount is down, the mount point remains as an empty directory. The root check then passes, and files land on the underlying filesystem. Monitor mounts outside Upload.
 - [ ] **Symlinks.** Storages contain no links to elsewhere.
 - [ ] **Sweep job.** Dot-prefixed `.tmp` files that a crashed process left behind, from Upload or `citomni/image`, cannot be addressed through the API. An application job removes them by age.
@@ -1137,12 +1141,12 @@ A suite reports every case as `PASS <case>` on stdout, `FAIL <case> - <reason>` 
 
 | Suite | Covers |
 |---|---|
-| `util` | `StoragePath`, `OriginalName`, `MimeMap`, `ByteSize`, `UploadRejection`, and the exception hierarchy |
+| `util` | `StoragePath`, `OriginalName`, `MimeMap`, `ByteSize`, `Megapixels`, `UploadRejection`, and the exception hierarchy |
 | `profile` | Every profile rule, the Registry baseline, memoization, inline profiles, and merge semantics |
 | `intake` | `UploadedFiles`, error-code mapping and the limit of `INI_SIZE`, check order, provenance, `checkUpload()` and `storeUploads()` without HTTP, `rejectionMessage()`, `rejectionMessageWithName()`, `messageWithName()`, and the language files |
 | `storage` | Generic validation, plain writes, the result, routing, `$move`, and compensation |
 | `image-path` | The image path against a scripted `citomni/image` double: outputs, order, result fields, exception translation, and compensation |
-| `image-integration` | The real `citomni/image`: `finfo` against `inspect()` on crafted headers and encoded files, and the happy path with GD |
+| `image-integration` | The real `citomni/image`: `finfo` against `inspect()` on crafted headers and encoded files, the messages for images that it refuses, and the happy path with GD |
 | `delete` | `delete*()` and `cleanup*()`, `cleanupStored()` included, on an in-memory storage and on the real filesystem |
 | `read-path` | `variantPath()`, `absolutePath()`, `webPath()`, and proof that they do no IO |
 | `http-upload` | End to end through PHP's built-in web server: `$_FILES` shapes, `storeUpload()` with real uploads and error codes, image uploads, `checkUpload()` without writes, and `storeUploads()` batches with partial acceptance and compensation |
@@ -1160,7 +1164,7 @@ PHP's built-in web server is not optional: when it cannot start on `127.0.0.1`, 
 
 ### Mutation testing
 
-`tests/mutation/` holds a mutation runner and 91 mutants in the areas `profile`, `store`, `intake`, `batch`, `image`, `delete`, and `path`. The runner is named `mutate.php`, not `run.php`, so `tests/run.php` does not run it.
+`tests/mutation/` holds a mutation runner and 95 mutants in the areas `profile`, `store`, `intake`, `batch`, `image`, `delete`, and `path`. The runner is named `mutate.php`, not `run.php`, so `tests/run.php` does not run it.
 
 ```bash
 php tests/mutation/mutate.php            # All mutants.

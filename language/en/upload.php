@@ -16,7 +16,8 @@ declare(strict_types=1);
 // English texts of citomni/upload, read by Txt with the layer "citomni/upload" and
 // the file "upload". The texts must equal the English texts in the code, which
 // are their source: UploadRejection::fallbackMessage() for the rejections, and
-// Upload's constants TOO_LARGE_WITH_LIMIT and MESSAGE_WITH_NAME for the others.
+// Upload's constants TOO_LARGE_WITH_LIMIT, TOO_MANY_PIXELS and MESSAGE_WITH_NAME
+// for the others.
 return [
 
 	// Rejections; the keys are UploadRejection values.
@@ -29,6 +30,9 @@ return [
 
 	// A file that is too large, with the limit it exceeded.
 	'too_large_with_limit' => 'The file is too large (at most %LIMIT%).',
+
+	// An image with too many pixels, with its size and the limit in megapixels.
+	'too_many_pixels' => 'The image has too many pixels (%WIDTH% x %HEIGHT%, at most %LIMIT% megapixels).',
 
 	// A message about one file after the client's name of the file.
 	'message_with_name' => '"%NAME%": %MESSAGE%',

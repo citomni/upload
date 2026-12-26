@@ -6,7 +6,7 @@ Isolated checks for the intake contract without HTTP: `UploadedFiles`, `storeUpl
 php tests/intake/run.php
 ```
 
-Expected: `38 passed, 0 failed`. With `upload_max_filesize` at 1 byte or without a limit, the case on the limit of an `INI_SIZE` rejection cannot run: `37 passed, 0 failed, 1 skipped`.
+Expected: `40 passed, 0 failed`. With `upload_max_filesize` at 1 byte or without a limit, the case on the limit of an `INI_SIZE` rejection cannot run: `39 passed, 0 failed, 1 skipped`.
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a case fails.
 
@@ -48,6 +48,7 @@ Messages and language files:
 
 - `rejectionMessage()` gives the English fallback in both forms without the txt service, and translates both forms through txt with the layer `citomni/upload`, the file `upload`, and the fallback as default.
 - A `TooLarge` exception with an int `max_bytes` above 0 gets the text of `too_large_with_limit`, with the limit from `ByteSize::format()`; the reason form, another `max_bytes` and other reasons do not. The decimal separator is `locale.format.decimal_separator`, `.` without it, and a value that is not one character is an `UploadConfigException` naming the key, but only once a limit is written.
+- An `InvalidImage` exception with an int `width`, `height` and `max_pixels` gets the text of `too_many_pixels`, with the size and the limit from `Megapixels::format()`, also through txt; a missing value, a limit that is not an int, a limit that would read 0 megapixels, the reason form and other reasons do not.
 - `rejectionMessageWithName()` puts `original_name` in front of the text in the form of `messageWithName()`, also of a translated text, and gives the text alone when the name is missing, empty or not a string.
 - `messageWithName()` gives `"name": message` without txt, the form of `message_with_name` with txt, fills no placeholder that the name contains, and gives the message alone, without resolving txt, when the name is empty.
-- `language/en/upload.php` and `language/da/upload.php` have one key per `UploadRejection` value in enum order, then `too_large_with_limit` and `message_with_name`. The English texts equal the fallbacks and Upload's constants, the Danish texts are the shipped ones, and every text is non-empty and has exactly the placeholders its key fills in.
+- `language/en/upload.php` and `language/da/upload.php` have one key per `UploadRejection` value in enum order, then `too_large_with_limit`, `too_many_pixels` and `message_with_name`. The English texts equal the fallbacks and Upload's constants, the Danish texts are the shipped ones, and every text is non-empty and has exactly the placeholders its key fills in.

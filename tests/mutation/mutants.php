@@ -580,6 +580,45 @@ return [
 		'tests' => ['intake'],
 	],
 
+	[
+		'id' => 'intake-20',
+		'label' => 'too many pixels gets the text of InvalidImage',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"if (\$reason === UploadRejection::InvalidImage && \\is_int(\$width)",
+				"if (false && \\is_int(\$width)",
+			],
+		],
+		'tests' => ['intake'],
+	],
+
+	[
+		'id' => 'intake-21',
+		'label' => 'a pixel limit that reads 0 is named',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"\$maxPixels >= Megapixels::TENTH) {",
+				"\$maxPixels > 0) {",
+			],
+		],
+		'tests' => ['intake'],
+	],
+
+	[
+		'id' => 'intake-22',
+		'label' => 'pixel limit rounded to the nearest tenth',
+		'file' => 'src/Util/Megapixels.php',
+		'edits' => [
+			[
+				"\$tenths = \\intdiv(\$pixels, self::TENTH);",
+				"\$tenths = (int)\\round(\$pixels / self::TENTH);",
+			],
+		],
+		'tests' => ['util'],
+	],
+
 	// -- Batches: storeUploads() and cleanupStored() ----------------------------------
 
 	[
@@ -846,8 +885,8 @@ return [
 		'file' => 'src/Service/Upload.php',
 		'edits' => [
 			[
-				"\t\t\t\$files = \$this->app->image->save(\$source, \$outputs, \$profile['image']['options']);\n\t\t} catch (ImageInputException \$e) {\n\t\t\tthrow new UploadRejectedException(UploadRejection::InvalidImage, \$context, \$e);\n",
-				"\t\t\t\$files = \$this->app->image->save(\$source, \$outputs, \$profile['image']['options']);\n\t\t} catch (\\DomainException \$e) {\n\t\t\tthrow new UploadRejectedException(UploadRejection::InvalidImage, \$context, \$e);\n",
+				"\t\t} catch (ImageInputException \$e) {\n\t\t\tthrow new UploadRejectedException(UploadRejection::InvalidImage, \$context, \$e);\n\t\t} catch (ImageWriteException \$e) {",
+				"\t\t} catch (\\DomainException \$e) {\n\t\t\tthrow new UploadRejectedException(UploadRejection::InvalidImage, \$context, \$e);\n\t\t} catch (ImageWriteException \$e) {",
 			],
 		],
 		'tests' => ['image-path', 'profile', 'image-integration'],
@@ -994,6 +1033,19 @@ return [
 			],
 		],
 		'tests' => ['image-path', 'delete', 'read-path'],
+	],
+
+	[
+		'id' => 'image-16',
+		'label' => 'too many pixels reported without size and limit',
+		'file' => 'src/Service/Upload.php',
+		'edits' => [
+			[
+				"\$context + ['width' => \$e->width, 'height' => \$e->height, 'max_pixels' => \$e->maxPixels]",
+				"\$context",
+			],
+		],
+		'tests' => ['image-path', 'image-integration'],
 	],
 
 	// -- Deletion and cleanup ---------------------------------------------------------

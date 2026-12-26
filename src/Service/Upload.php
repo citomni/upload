@@ -17,6 +17,7 @@ namespace CitOmni\Upload\Service;
 
 use CitOmni\Image\Enum\ImageFormat;
 use CitOmni\Image\Exception\ImageInputException;
+use CitOmni\Image\Exception\ImagePixelLimitException;
 use CitOmni\Image\Exception\ImageWriteException;
 use CitOmni\Kernel\Cfg;
 use CitOmni\Kernel\Service\BaseService;
@@ -25,6 +26,7 @@ use CitOmni\Upload\Exception\UploadConfigException;
 use CitOmni\Upload\Exception\UploadRejectedException;
 use CitOmni\Upload\Exception\UploadStorageException;
 use CitOmni\Upload\Util\ByteSize;
+use CitOmni\Upload\Util\Megapixels;
 use CitOmni\Upload\Util\MimeMap;
 use CitOmni\Upload\Util\OriginalName;
 use CitOmni\Upload\Util\StoragePath;
@@ -78,9 +80,10 @@ use CitOmni\Upload\Util\StoragePath;
  *   failure.
  * - rejectionMessage() turns a rejection into end-user text through the txt
  *   service when it is registered, with an English fallback, and names the
- *   limit when a file is too large and the limit is known.
- *   rejectionMessageWithName() puts the client's file name in front of it, in
- *   the form that messageWithName() gives any message about one file.
+ *   limit when a file is too large and the limit is known, and the size and the
+ *   limit when an image has too many pixels. rejectionMessageWithName() puts the
+ *   client's file name in front of it, in the form that messageWithName() gives
+ *   any message about one file.
  * - Deletion: delete() and deleteWithVariants() delete strictly and stop at the
  *   first file they cannot delete; cleanup(), cleanupWithVariants(), and
  *   cleanupStored() remove best effort, log failures, and report whether
@@ -145,6 +148,9 @@ class Upload extends BaseService {
 
 	// English text of the language key too_large_with_limit; %LIMIT% is the formatted limit.
 	private const string TOO_LARGE_WITH_LIMIT = 'The file is too large (at most %LIMIT%).';
+
+	// English text of the language key too_many_pixels; %WIDTH% and %HEIGHT% are the size in pixels, %LIMIT% is the limit in megapixels.
+	private const string TOO_MANY_PIXELS = 'The image has too many pixels (%WIDTH% x %HEIGHT%, at most %LIMIT% megapixels).';
 
 	// English text of the language key message_with_name; %NAME% is a client file name, %MESSAGE% the text about the file.
 	private const string MESSAGE_WITH_NAME = '"%NAME%": %MESSAGE%';
@@ -477,9 +483,15 @@ class Upload extends BaseService {
 	 *   creating an exception.
 	 * - A TooLarge exception whose context holds max_bytes gets the text of the
 	 *   key too_large_with_limit, with the limit written by ByteSize::format() as
-	 *   %LIMIT%. The decimal separator is cfg locale.format.decimal_separator, or
-	 *   "." when the app has none. Every other rejection, and every reason form,
-	 *   gets the text of its reason value as key.
+	 *   %LIMIT%.
+	 * - An InvalidImage exception whose context holds width, height, and a
+	 *   max_pixels of at least a tenth of a megapixel gets the text of the key
+	 *   too_many_pixels, with the size as %WIDTH% and %HEIGHT% and the limit
+	 *   written by Megapixels::format() as %LIMIT%.
+	 * - Every other rejection, and every reason form, gets the text of its reason
+	 *   value as key.
+	 * - The decimal separator of a limit is cfg locale.format.decimal_separator, or
+	 *   "." when the app has none.
 	 * - With the txt service registered: Txt::get() with that key, this package's
 	 *   "upload" language file (layer "citomni/upload"), and the English text as
 	 *   default.
@@ -496,14 +508,25 @@ class Upload extends BaseService {
 	 * @param UploadRejectedException|UploadRejection $rejection Rejection, or its reason.
 	 * @return string Translated text, or the English text.
 	 * @throws UploadConfigException When the limit is named and cfg locale.format.decimal_separator is not one character.
-	 * @see \CitOmni\Upload\Util\ByteSize::format() How the limit is written.
+	 * @see \CitOmni\Upload\Util\ByteSize::format() How the limit of a file is written.
+	 * @see \CitOmni\Upload\Util\Megapixels::format() How the limit of an image is written.
 	 */
 	public function rejectionMessage(UploadRejectedException|UploadRejection $rejection): string {
 		$reason = $rejection instanceof UploadRejection ? $rejection : $rejection->reason;
-		$limit = $rejection instanceof UploadRejectedException ? ($rejection->context['max_bytes'] ?? null) : null;
+		$context = $rejection instanceof UploadRejectedException ? $rejection->context : [];
+		$limit = $context['max_bytes'] ?? null;
 
 		if ($reason === UploadRejection::TooLarge && \is_int($limit) && $limit > 0) {
 			return $this->text('too_large_with_limit', self::TOO_LARGE_WITH_LIMIT, ['limit' => ByteSize::format($limit, $this->decimalSeparator())]);
+		}
+
+		$width = $context['width'] ?? null;
+		$height = $context['height'] ?? null;
+		$maxPixels = $context['max_pixels'] ?? null;
+
+		// Below TENTH the text would say "at most 0 megapixels".
+		if ($reason === UploadRejection::InvalidImage && \is_int($width) && \is_int($height) && \is_int($maxPixels) && $maxPixels >= Megapixels::TENTH) {
+			return $this->text('too_many_pixels', self::TOO_MANY_PIXELS, ['width' => (string)$width, 'height' => (string)$height, 'limit' => Megapixels::format($maxPixels, $this->decimalSeparator())]);
 		}
 
 		return $this->text($reason->value, $reason->fallbackMessage());
@@ -1799,8 +1822,9 @@ class Upload extends BaseService {
 	 *   paths Upload chose: every output after success, exactly the keys of
 	 *   committed() after ImageWriteException. Upload therefore never removes a
 	 *   path it did not name.
-	 * - Translation: ImageInputException becomes InvalidImage;
-	 *   ImageWriteException and ImageTargetExistsException become
+	 * - Translation: ImageInputException becomes InvalidImage, and its subclass
+	 *   ImagePixelLimitException adds width, height, and max_pixels to the
+	 *   context; ImageWriteException and ImageTargetExistsException become
 	 *   UploadStorageException; \InvalidArgumentException becomes
 	 *   UploadConfigException naming the profile. ImageCapabilityException and
 	 *   other runtime failures propagate unchanged.
@@ -1818,6 +1842,8 @@ class Upload extends BaseService {
 	private function saveImageOutputs(string $source, array $profile, array $outputs, array $context, array &$written): array {
 		try {
 			$files = $this->app->image->save($source, $outputs, $profile['image']['options']);
+		} catch (ImagePixelLimitException $e) {
+			throw new UploadRejectedException(UploadRejection::InvalidImage, $context + ['width' => $e->width, 'height' => $e->height, 'max_pixels' => $e->maxPixels], $e);
 		} catch (ImageInputException $e) {
 			throw new UploadRejectedException(UploadRejection::InvalidImage, $context, $e);
 		} catch (ImageWriteException $e) {

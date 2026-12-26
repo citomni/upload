@@ -24,8 +24,9 @@ use CitOmni\Upload\Enum\UploadRejection;
  * - reason identifies the rejection. Its value is a stable i18n key; the
  *   enum's fallbackMessage() provides the English text.
  * - context carries diagnostic details, depending on the reason:
- *   original_name, size, max_bytes, mime, image_mime, and upload_error (the
- *   UPLOAD_ERR_* code when PHP reported the problem).
+ *   original_name, size, max_bytes, mime, image_mime, upload_error (the
+ *   UPLOAD_ERR_* code when PHP reported the problem), and width, height, and
+ *   max_pixels (the size and the limit of an image with too many pixels).
  * - The exception message ("Upload rejected: {reason}") is for logs, not for
  *   end users.
  * - No file written by the rejected call remains in storage.

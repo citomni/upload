@@ -22,6 +22,7 @@ use CitOmni\Upload\Exception\UploadException;
 use CitOmni\Upload\Exception\UploadRejectedException;
 use CitOmni\Upload\Exception\UploadStorageException;
 use CitOmni\Upload\Util\ByteSize;
+use CitOmni\Upload\Util\Megapixels;
 use CitOmni\Upload\Util\MimeMap;
 use CitOmni\Upload\Util\OriginalName;
 use CitOmni\Upload\Util\StoragePath;
@@ -29,9 +30,9 @@ use CitOmni\Upload\Util\StoragePath;
 /*
  * Isolated suite for the pure helpers: StoragePath (lexical rules, join,
  * variant derivation), OriginalName (client file name sanitization), MimeMap
- * (aliases, curated and format-derived extensions, image-format routing), and
- * ByteSize (sizes for end-user text), plus the UploadRejection vocabulary and
- * the exception hierarchy.
+ * (aliases, curated and format-derived extensions, image-format routing),
+ * ByteSize (sizes for end-user text), and Megapixels (pixel limits for end-user
+ * text), plus the UploadRejection vocabulary and the exception hierarchy.
  *
  * Usage:
  *   php tests/util/run.php
@@ -333,7 +334,42 @@ test('ByteSize::format() rejects a negative count and an empty separator', stati
 });
 
 
-// -- 5. UploadRejection and the exceptions ----------------------------------------------
+// -- 5. Megapixels ----------------------------------------------------------------------
+
+test('Megapixels::format() rounds down to one decimal and leaves out a decimal of 0', static function (): void {
+	$counts = [
+		0 => '0',
+		999_999 => '0,9',
+		1_000_000 => '1',
+		1_099_999 => '1',
+		12_345_678 => '12,3',
+		25_000_000 => '25',
+		4472 * 7952 => '35,5',
+		\PHP_INT_MAX => '9223372036854,7',
+	];
+
+	foreach ($counts as $pixels => $expected) {
+		check(Megapixels::format($pixels, ',') === $expected, "format({$pixels}) is '{$expected}', never above the count");
+	}
+
+	check(Megapixels::format(Megapixels::TENTH, ',') === '0,1' && Megapixels::format(Megapixels::TENTH - 1, ',') === '0', 'TENTH is the smallest count that is not written as 0');
+});
+
+test('Megapixels::format() puts the given decimal separator between the whole number and the decimal', static function (): void {
+	check(Megapixels::format(1_500_000, '.') === '1.5', 'the separator "." is used as given');
+	check(Megapixels::format(1_500_000, ' and ') === '1 and 5', 'any non-empty separator is used as given');
+	check(Megapixels::format(2_000_000, '.') === '2', 'a whole number gets no separator');
+});
+
+test('Megapixels::format() rejects a negative count and an empty separator', static function (): void {
+	expectThrows(\InvalidArgumentException::class, static fn() => Megapixels::format(-1, ','), 'a negative count');
+	expectThrows(\InvalidArgumentException::class, static fn() => Megapixels::format(\PHP_INT_MIN, ','), 'the smallest int');
+	expectThrows(\InvalidArgumentException::class, static fn() => Megapixels::format(1_500_000, ''), 'an empty separator');
+	expectThrows(\InvalidArgumentException::class, static fn() => Megapixels::format(0, ''), 'an empty separator also for a whole number');
+});
+
+
+// -- 6. UploadRejection and the exceptions ----------------------------------------------
 
 test('UploadRejection has exactly the specified cases, i18n keys, and fallback messages', static function (): void {
 	$rejections = [

@@ -6,9 +6,9 @@ Isolated checks for the image path against a scripted `citomni/image` double: th
 php tests/image-path/run.php
 ```
 
-Expected as a non-root POSIX user: `25 passed, 0 failed`
+Expected as a non-root POSIX user: `26 passed, 0 failed`
 
-Expected as root: `23 passed, 0 failed, 2 skipped`
+Expected as root: `24 passed, 0 failed, 2 skipped`
 
 `PASS` lines go to stdout, `FAIL` lines to stderr, and `SKIP` lines name the reason. The last line holds the totals, and the exit code is 1 when a case fails.
 
@@ -37,7 +37,7 @@ Modes:
 Exceptions and compensation:
 
 - C1: `ImageInputException` from `inspect()` is `InvalidImage`; `save()` is not called, nothing is created, and the moved source stays.
-- C3: `ImageInputException` from `save()` is `InvalidImage`, and the original is not written.
+- C3: `ImageInputException` from `save()` is `InvalidImage`, and the original is not written. `ImagePixelLimitException` is `InvalidImage` too, with `width`, `height`, and `max_pixels` in the context.
 - C4: `ImageCapabilityException` and other runtime failures from `save()`, and a configuration error from `inspect()`, propagate unchanged.
 - C5: `\InvalidArgumentException` from `save()` is `UploadConfigException` naming the profile, with the Image error as previous.
 - C6: a partial publish removes exactly the outputs in `committed()`.

@@ -35,8 +35,9 @@ use CitOmni\Upload\Util\UploadedFiles;
  * scope (the same checks first, also for an empty list, collected rejections,
  * faults that propagate, and #[\NoDiscard]); the limit an INI_SIZE rejection
  * carries; rejectionMessage() in both forms, with and without the txt service,
- * with the limit of a file that is too large; rejectionMessageWithName() and
- * messageWithName(); and the shipped language files.
+ * with the limit of a file that is too large and the size and the limit of an
+ * image with too many pixels; rejectionMessageWithName() and messageWithName();
+ * and the shipped language files.
  *
  * is_uploaded_file() is false outside an HTTP upload, so everything past the
  * provenance check is covered by tests/http-upload/.
@@ -503,6 +504,47 @@ test('rejectionMessage() names the limit of a file that is too large when the co
 	check(!\in_array('txt', $app->touched, true), 'without a registered txt service, txt is never resolved');
 });
 
+test('rejectionMessage() names the size and the limit of an image with too many pixels when the context holds them', static function () use ($setup): void {
+	[$upload, , $app] = $setup([], ['txt' => null]);
+	$invalid = static fn(array $context): string => $upload->rejectionMessage(new UploadRejectedException(UploadRejection::InvalidImage, $context));
+	$tooMany = ['width' => 4472, 'height' => 7952, 'max_pixels' => 25_000_000];
+
+	check($invalid(['original_name' => 'a.jpg', 'size' => 11, 'mime' => 'image/jpeg'] + $tooMany) === 'The image has too many pixels (4472 x 7952, at most 25 megapixels).', 'the size and the limit are named');
+	check($invalid(['max_pixels' => 12_345_678] + $tooMany) === 'The image has too many pixels (4472 x 7952, at most 12.3 megapixels).', 'without locale.format, the decimal separator is "."');
+	check($invalid(['max_pixels' => 100_000] + $tooMany) === 'The image has too many pixels (4472 x 7952, at most 0.1 megapixels).', 'a tenth of a megapixel is the smallest limit that is named');
+
+	$without = [
+		'a limit that would read 0 megapixels' => ['max_pixels' => 99_999] + $tooMany,
+		'a limit that is not an int' => ['max_pixels' => '25000000'] + $tooMany,
+		'no limit' => \array_diff_key($tooMany, ['max_pixels' => true]),
+		'no width' => \array_diff_key($tooMany, ['width' => true]),
+		'no height' => \array_diff_key($tooMany, ['height' => true]),
+	];
+
+	foreach ($without as $why => $context) {
+		check($invalid($context) === UploadRejection::InvalidImage->fallbackMessage(), "{$why} gives the text of InvalidImage");
+	}
+
+	check($upload->rejectionMessage(UploadRejection::InvalidImage) === UploadRejection::InvalidImage->fallbackMessage(), 'the reason form names neither');
+	check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::TypeNotAllowed, $tooMany)) === 'This file type is not allowed.', 'only InvalidImage names them');
+	check(!\in_array('txt', $app->touched, true), 'without a registered txt service, txt is never resolved');
+});
+
+test('rejectionMessage() translates the text of an image with too many pixels through txt, with the decimal separator of cfg', static function (): void {
+	$txt = new RecordingTxt();
+	$txt->texts = ['too_many_pixels' => 'Billedet har for mange pixels (%WIDTH% x %HEIGHT%, højst %LIMIT% megapixels).'];
+	$upload = new Upload(testApp(testCfg(['locale' => ['format' => ['decimal_separator' => ',']]]), ['txt' => $txt]));
+
+	check($upload->rejectionMessage(new UploadRejectedException(UploadRejection::InvalidImage, ['width' => 4472, 'height' => 7952, 'max_pixels' => 12_345_678])) === 'Billedet har for mange pixels (4472 x 7952, højst 12,3 megapixels).', 'the translated text gets the size, and the limit with the decimal separator of cfg');
+	check($txt->calls === [[
+		'key' => 'too_many_pixels',
+		'file' => 'upload',
+		'layer' => 'citomni/upload',
+		'default' => 'The image has too many pixels (%WIDTH% x %HEIGHT%, at most %LIMIT% megapixels).',
+		'vars' => ['width' => '4472', 'height' => '7952', 'limit' => '12,3'],
+	]], 'txt gets the key too_many_pixels, the English text as default, and the size and the limit as vars');
+});
+
 test('rejectionMessage() writes the limit with cfg locale.format.decimal_separator and translates it through txt', static function (): void {
 	$txt = new RecordingTxt();
 	$txt->texts = ['too_large_with_limit' => 'Filen er for stor (maks. %LIMIT%).'];
@@ -525,6 +567,7 @@ test('a locale.format.decimal_separator that is not one character is a configura
 
 		$e = expectThrows(UploadConfigException::class, static fn() => $upload->rejectionMessage(new UploadRejectedException(UploadRejection::TooLarge, ['max_bytes' => 10])), "the separator {$shown} is a configuration error");
 		check(\str_contains($e->getMessage(), 'locale.format.decimal_separator') && \str_contains($e->getMessage(), 'got ' . $shown), "the message names the cfg key and the value {$shown}");
+		expectThrows(UploadConfigException::class, static fn() => $upload->rejectionMessage(new UploadRejectedException(UploadRejection::InvalidImage, ['width' => 4472, 'height' => 7952, 'max_pixels' => 25_000_000])), "the separator {$shown} is a configuration error for a pixel limit too");
 	}
 });
 
@@ -572,17 +615,18 @@ test('messageWithName() puts a client file name in front of any message, and giv
 // -- 8. Language files ------------------------------------------------------------------
 
 $languages = \dirname(__DIR__, 2) . '/language';
-$keys = [...\array_map(static fn(UploadRejection $reason): string => $reason->value, UploadRejection::cases()), 'too_large_with_limit', 'message_with_name'];
+$keys = [...\array_map(static fn(UploadRejection $reason): string => $reason->value, UploadRejection::cases()), 'too_large_with_limit', 'too_many_pixels', 'message_with_name'];
 
-test('language/en/upload.php has the UploadRejection values in enum order and the two other keys, with the English texts of the code', static function () use ($languages, $keys): void {
+test('language/en/upload.php has the UploadRejection values in enum order and the three other keys, with the English texts of the code', static function () use ($languages, $keys): void {
 	$en = require $languages . '/en/upload.php';
-	check(\is_array($en) && \array_keys($en) === $keys, 'language/en/upload.php has one key per UploadRejection value, in enum order, then too_large_with_limit and message_with_name');
+	check(\is_array($en) && \array_keys($en) === $keys, 'language/en/upload.php has one key per UploadRejection value, in enum order, then too_large_with_limit, too_many_pixels, and message_with_name');
 
 	foreach (UploadRejection::cases() as $reason) {
 		check($en[$reason->value] === $reason->fallbackMessage(), "the English text for {$reason->value} is the fallback message");
 	}
 
 	check($en['too_large_with_limit'] === (new \ReflectionClassConstant(Upload::class, 'TOO_LARGE_WITH_LIMIT'))->getValue(), 'the English text for too_large_with_limit is Upload::TOO_LARGE_WITH_LIMIT');
+	check($en['too_many_pixels'] === (new \ReflectionClassConstant(Upload::class, 'TOO_MANY_PIXELS'))->getValue(), 'the English text for too_many_pixels is Upload::TOO_MANY_PIXELS');
 	check($en['message_with_name'] === (new \ReflectionClassConstant(Upload::class, 'MESSAGE_WITH_NAME'))->getValue(), 'the English text for message_with_name is Upload::MESSAGE_WITH_NAME');
 });
 
@@ -597,12 +641,13 @@ test('language/da/upload.php has the keys of the English file, with the shipped 
 		'type_not_allowed' => 'Denne filtype er ikke tilladt.',
 		'invalid_image' => 'Billedet kunne ikke behandles. Det kan være beskadiget, for stort, animeret eller i et format, der ikke understøttes.',
 		'too_large_with_limit' => 'Filen er for stor (maks. %LIMIT%).',
+		'too_many_pixels' => 'Billedet har for mange pixels (%WIDTH% x %HEIGHT%, højst %LIMIT% megapixels).',
 		'message_with_name' => '»%NAME%«: %MESSAGE%',
 	], 'the Danish texts are exactly the shipped ones');
 });
 
 test('the language texts are non-empty and have exactly the placeholders that their key fills in', static function () use ($languages): void {
-	$placeholders = ['too_large_with_limit' => ['%LIMIT%'], 'message_with_name' => ['%MESSAGE%', '%NAME%']];
+	$placeholders = ['too_large_with_limit' => ['%LIMIT%'], 'too_many_pixels' => ['%HEIGHT%', '%LIMIT%', '%WIDTH%'], 'message_with_name' => ['%MESSAGE%', '%NAME%']];
 
 	foreach (['en', 'da'] as $language) {
 		$texts = require $languages . '/' . $language . '/upload.php';

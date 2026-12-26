@@ -28,6 +28,9 @@ return [
 	// A file that is too large, with the limit it exceeded.
 	'too_large_with_limit' => 'Filen er for stor (maks. %LIMIT%).',
 
+	// An image with too many pixels, with its size and the limit in megapixels.
+	'too_many_pixels' => 'Billedet har for mange pixels (%WIDTH% x %HEIGHT%, højst %LIMIT% megapixels).',
+
 	// A message about one file after the client's name of the file.
 	'message_with_name' => '»%NAME%«: %MESSAGE%',
 
